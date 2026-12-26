@@ -129,8 +129,9 @@ const OVERRIDE: Record<number, Voice> = {
   // (decay 0.9975), a touch of body, a slightly slower/softer attack than a picked bass.
   35: { attack: 0.018, release: 0.1, gain: 1.4, ks: ks(0.99, 1.0, 0, 0, 0.4, 0.2, { loopCut: 1200 }) }, // Fretless Bass — Extended-KS loop loss (freq-dependent damping): bright pluck settles to a round low tone, decays like a real string (no sitar)
   38: { attack: 0.004, release: 0.05, gain: 1.15, sub: sub("saw", 700, 0.5, 1400, 0.12, 0, 1) }, // Synth Bass 1
-  45: { attack: 0.003, release: 0.08, gain: 0.85, ks: ks(0.99, 0.8, 0.12, 0.16, 0.25, 0.55) }, // Pizzicato Strings — plucked, bodied (damping 0.4->0.8 preserves tone after the mapping fix)
-  46: { attack: 0.003, release: 0.2, gain: 0.85, ks: ks(0.998, 0.7, 0.2, 0.1, 0.22, 0.62), sympathetic: symp([36, 41, 43, 45, 48, 50, 52, 55, 57, 60, 64, 67], 0.72, 0.25, 0.22) }, // Orchestral Harp — resonant string (damping 0.35->0.70 preserved)
+  45: { attack: 0.003, release: 0.08, gain: 0.85, ks: ks(0.99, 0.8, 0.12, 0.16, 0.25, 0.55, { pluck: "pizzicato" }) }, // Pizzicato Strings — plucked, bodied (damping 0.4->0.8 preserves tone after the mapping fix)
+  105: { attack: 0.003, release: 0.08, gain: 0.9, ks: ks(0.994, 0.7, 0, 0, 0, 1, { pluck: "banjo" }) }, // Banjo — the family default, plus its own pluck
+  46: { attack: 0.003, release: 0.2, gain: 0.85, ks: ks(0.998, 0.7, 0.2, 0.1, 0.22, 0.62, { pluck: "harp" }), sympathetic: symp([36, 41, 43, 45, 48, 50, 52, 55, 57, 60, 64, 67], 0.72, 0.25, 0.22) }, // Orchestral Harp — resonant string (damping 0.35->0.70 preserved)
   52: { attack: 0.08, release: 0.2, gain: 0.7, formant: { vowel: "a", voices: 4, detune: 12 } }, // Choir Aahs
   53: { attack: 0.08, release: 0.2, gain: 0.7, formant: { vowel: "o", voices: 4, detune: 14 } }, // Voice Oohs
   71: { attack: 0.03, release: 0.08, gain: 0.75, harmonics: [{ multiple: 3, amp: 0.4 }, { multiple: 5, amp: 0.2 }, { multiple: 7, amp: 0.1 }] }, // Clarinet — odd harmonics
@@ -150,8 +151,8 @@ const OVERRIDE: Record<number, Voice> = {
   // ~2810 (brightest); steel & nylon each carry a loop-loss (loopCut) so their
   // highs decay like a real string — rounder tails, not cutting. Jazz is the dark
   // mellow archtop, muted the short palm-mute.
-  24: { attack: 0.025, release: 0.16, gain: 0.95, ks: ks(0.994, 0.96, 0.66, 0.02, 0.36, 0.15, { loopCut: 5000 }), sympathetic: symp(GTR_STRINGS, 0.5, 0.45, 0.1) }, // Nylon Guitar — round MELLOW nylon: soft finger pluck; loopCut lowered 12k->5k so the bright highs actually decay fast (was too bright/aggressive), warm & bodied, mid-string
-  25: { attack: 0.019, release: 0.18, gain: 0.9, ks: ks(0.9975, 0.4, 0.26, 0.05, 0.4, 0.5, { loopCut: 16000 }), sympathetic: symp(GTR_STRINGS, 0.5, 0.36, 0.16) }, // Steel Guitar — bright steel-string, de-clawed: low stiffness (no metallic zing) + softer tone + gentle loop-loss tail so it's not cutting; still clearly brighter than the nylon
+  24: { attack: 0.025, release: 0.16, gain: 0.95, ks: ks(0.994, 0.96, 0.66, 0.02, 0.36, 0.15, { pluck: "nylon", loopCut: 5000 }), sympathetic: symp(GTR_STRINGS, 0.5, 0.45, 0.1) }, // Nylon Guitar — round MELLOW nylon: soft finger pluck; loopCut lowered 12k->5k so the bright highs actually decay fast (was too bright/aggressive), warm & bodied, mid-string
+  25: { attack: 0.019, release: 0.18, gain: 0.9, ks: ks(0.9975, 0.4, 0.26, 0.05, 0.4, 0.5, { pluck: "steel", loopCut: 16000 }), sympathetic: symp(GTR_STRINGS, 0.5, 0.36, 0.16) }, // Steel Guitar — bright steel-string, de-clawed: low stiffness (no metallic zing) + softer tone + gentle loop-loss tail so it's not cutting; still clearly brighter than the nylon
   26: { attack: 0.012, release: 0.16, gain: 0.9, ks: ks(0.9965, 0.62, 0.3, 0.05, 0.3, 0.42), amp: cab(1.15, 0.25, 3600, 1.05) }, // Jazz Guitar — mellow hollow-body archtop through a warm, dark cab (was falling through to the generic guitar, identical to Muted)
   27: { attack: 0.022, release: 0.16, gain: 0.9, ks: ks(0.996, 0.5, 0.1, 0.02, 0.26, 0.5, { strings: 2, spread: 4, pluckNoise: 0.14 }), sympathetic: symp(GTR_STRINGS, 0.55, 0.35, 0.18), amp: cab(1.4, 0.7, 4500, 1.15) }, // Clean Guitar — electric; 2 strings +4c beating + pick-contact noise for a live vibrating-string feel (not synthy)
   28: { attack: 0.004, release: 0.06, gain: 0.9, ks: ks(0.972, 0.85, 0.08, 0, 0.2, 0.3, { loopCut: 2200, releaseDamp: 0.4 }) }, // Muted Guitar — palm-muted: short/choked decay; Extended-KS loop loss (loopCut) rounds the tone so it thumps instead of buzzing like a sitar

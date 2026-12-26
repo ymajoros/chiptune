@@ -17,6 +17,7 @@ import { parseMidi, type Song, type Note } from "./midiParse.ts";
 import { song as bundledSong } from "./web/demoSong.ts";
 import { gmVoice, GM_NAMES } from "./gm.ts";
 import { renderDrum } from "./drums.ts";
+import { pluckString, PLUCKS, STRING_QUALITIES, type StringQuality } from "./strings.ts";
 
 const SR = 44100; // sample rate
 const DROP_DRUMS = true; // channel 9 = GM percussion; sine drums sound bad
@@ -132,6 +133,8 @@ export interface KsConfig {
   //   one-pole low-pass INSIDE the feedback loop: harmonics above it decay fast while the
   //   fundamental rings — the frequency-dependent damping of a real (esp. thick bass/wound) string.
   //   Low values (~800-1500) give a bright pluck that instantly settles to a round tone (kills "sitar").
+  pluck?: string; // name in PLUCKS (strings.ts): how this string is played at the medium and rich qualities.
+  //   At the light quality (the default), or without a name, everything here applies as before.
   hfTrack?: number; // 0..1 pitch-compensate the loop loss (damping + loopCut). The loop filters run
   //   once per round-trip, and high notes cycle far more per second, so their harmonics collapse to a
   //   near-pure sine ("elastic bloop"). >0 progressively OPENS the damping for higher notes so the
@@ -773,6 +776,10 @@ export interface Voice {
   amp?: AmpConfig; // guitar amp + cabinet voicing (electric-guitar colour)
 }
 
+let stringQuality: StringQuality = 0;
+/** Quality of the plucked strings for the renders that follow: 0 light (default), 1 medium, 2 rich. */
+export function setStringQuality(q: StringQuality): void { stringQuality = q; }
+
 /** Synthesize one note's tone (n samples) with a given voice. */
 function renderTone(
   n: number,
@@ -784,13 +791,19 @@ function renderTone(
 ): Float32Array {
   const inc0 = freq / SR;
   const tone = new Float32Array(n);
+  let attack = v.attack;
   // level the engines (mirrors the streaming twin) so quiet subtractive/formant/KS
   // voices match FM/additive at the same `gain`.
   amp *= v.ks ? ENGINE_MAKEUP.ks : v.formant ? ENGINE_MAKEUP.formant : v.sub ? ENGINE_MAKEUP.sub : v.fm ? ENGINE_MAKEUP.fm : ENGINE_MAKEUP.add;
   if (v.ks) {
     // release window matches applyEnvelope's, so KS release-damping lines up with the fade
     const rel = envLen(v.release, n);
-    renderKs(tone, v.ks, freq, amp, vel, rel);
+    const pluck = stringQuality > 0 && v.ks.pluck ? PLUCKS[v.ks.pluck] : undefined;
+    if (pluck) {
+      pluckString(tone, freq, SR, pluck, { quality: stringQuality, name: v.ks.pluck!, hard: vel < 0.62 ? 0 : 1, release: rel });
+      for (let k = 0; k < n; k++) tone[k] *= amp;
+      attack = 0; // the pluck has its own attack: the body takes a few milliseconds to answer
+    } else renderKs(tone, v.ks, freq, amp, vel, rel);
   } else if (v.formant) {
     renderFormant(tone, v.formant, freq, amp, vibrato);
   } else if (v.sub) {
@@ -818,7 +831,7 @@ function renderTone(
       ph += inc0 * vibFactor(vibrato, k);
     }
   }
-  applyEnvelope(tone, v.attack, v.release);
+  applyEnvelope(tone, attack, v.release);
   // guitar amp + cabinet voicing (electric colour) — mirrors streaming AmpStage so
   // offline == streaming for the same voice; also sanitizes any stray non-finite sample.
   if (v.amp) applyAmp(tone, v.amp);
@@ -1280,6 +1293,7 @@ if (import.meta.filename === process.argv[1]) {
     "--symp-damping",
     "--symp-mix",
     "--symp-couple",
+    "--strings",
   ]);
   const path = process.argv.slice(2).find((a, i) => {
     const prev = process.argv[2 + i - 1];
@@ -1381,6 +1395,10 @@ if (import.meta.filename === process.argv[1]) {
           }
         : undefined,
   };
+
+  const quality = STRING_QUALITIES.indexOf(flag("strings", "light") as (typeof STRING_QUALITIES)[number]);
+  if (quality < 0) { console.error(`unknown --strings; options: ${STRING_QUALITIES.join(", ")}`); process.exit(1); }
+  setStringQuality(quality as StringQuality);
 
   // no file given -> fall back to the bundled, hardcoded song data.
   const song = path ? parseMidi(path) : bundledSong;

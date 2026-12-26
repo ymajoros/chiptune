@@ -50,7 +50,8 @@ Output is always a `.wav` in the working directory; `--play` pipes it to `aplay`
 
 **Five synthesis engines** ([details](docs/synth.md)) — additive, 2-op FM,
 subtractive (polyBLEP + resonant filter), formant/vocal, and Karplus–Strong
-physical modelling. 13 named voices via `--voice`.
+physical modelling. 13 named voices via `--voice`. Plucked strings come in three
+qualities (`--gm --strings light|medium|rich`).
 
 **Effects** — vibrato, delay, Schroeder reverb, stereo ping-pong, and
 sympathetic string resonance (a bank of tuned resonators, in the song's own key,

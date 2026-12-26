@@ -60,6 +60,25 @@ No oscillator, no spectrum specified — the sound emerges from the model.
 - Voices: `string`, `harp`, `mute`
 - Knobs: `--ks-decay` (sustain), `--ks-damping` (brightness)
 
+#### Three qualities for plucked strings
+
+`--gm --strings light|medium|rich` ([`strings.ts`](../strings.ts)) changes how the
+nylon and steel guitars, banjo, pizzicato and harp are played. `light` is the
+default and is the engine above, untouched.
+
+| Element | Quality | What you hear | Cost |
+|---|---|---|---|
+| Body folded into the pluck | medium | wood instead of a bare string: the biggest change | none per sample; it replaces ten filters |
+| Plucking point | medium | hollow or round, a comb over the partials | none per sample |
+| Loss by frequency | medium | highs die first, lows ring | one one-pole, already there |
+| Finger or pick | medium | soft or bright attack; two strengths | none per sample |
+| Stiffness | medium | slightly stretched partials | one all-pass, already there |
+| Hand stopping the string | medium | a short stop instead of a fade | none |
+| Second direction of vibration | rich | slow beating, a longer tail | one more string loop |
+| Open strings answering | rich | a faint halo on related notes | up to two more loops |
+
+The offline renderer uses it; the live web player still plays `light`.
+
 ## Effects
 
 | Effect | Enable | Knobs (defaults) |
