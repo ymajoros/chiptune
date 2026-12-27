@@ -42,7 +42,7 @@ import {
   BODY_NORM,
   ENGINE_MAKEUP,
 } from "../synth.ts";
-import { renderDrum } from "../drums.ts";
+import { prepareDrums, renderDrum } from "../drums.ts";
 
 const SR = 44100;
 const midiToHz = (pitch: number): number => 440 * 2 ** ((pitch - 69) / 12);
@@ -974,6 +974,7 @@ export class StreamingSynth {
     this.sorted = song.notes
       .map((note) => ({ s: Math.floor(note.start * SR), note }))
       .sort((a, b) => a.s - b.s);
+    prepareDrums(song.notes.filter((n) => n.channel === 9).map((n) => n.pitch));
     this.seek(0);
   }
 

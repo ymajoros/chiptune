@@ -63,7 +63,7 @@ node synth.ts --gm --drums --reverb --stereo   # writes chiptune.wav
 mixer + a pool of **stateful voices** and a sample playhead. `renderBlock(N)`:
 
 1. spawns a voice for every note whose onset falls in this block (drums → a
-   one-shot buffer voice; pitched → a `PitchedVoice` using the note’s resolved
+   one-shot buffer voice, struck ahead of time when the song loads; pitched → a `PitchedVoice` using the note’s resolved
    `Voice` from `gmVoiceFor(song, overrides)`);
 2. advances every active voice, applying its attack at onset and release near its
    end, and **routes** each voice’s output into three mono buses — dry, a reverb
