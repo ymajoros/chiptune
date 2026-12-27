@@ -16,7 +16,7 @@ import { parseMidi, type Song, type Note } from "./midiParse.ts";
 // No copyrighted note data ships in the repo; pass a .mid path to play your own.
 import { song as bundledSong } from "./web/demoSong.ts";
 import { gmVoice, GM_NAMES } from "./gm.ts";
-import { renderDrum } from "./drums.ts";
+import { drumSilences, renderDrum } from "./drums.ts";
 
 const SR = 44100; // sample rate
 const DROP_DRUMS = true; // channel 9 = GM percussion; sine drums sound bad
@@ -835,11 +835,13 @@ function renderDry(song: Song, opts: RenderOptions, voiceFor?: (note: Note) => V
   const buf = new Float32Array(total);
   const base: Voice = opts; // RenderOptions is a superset of Voice
 
+  const silences = drumSilences(song.notes.filter((note) => note.channel === 9));
+
   for (const note of song.notes) {
     if (note.channel === 9) {
       // channel 10 is GM percussion — synthesized, not pitched (see drums.ts)
       if (!opts.drums) continue;
-      const tone = renderDrum(note.pitch, note.velocity);
+      const tone = renderDrum(note.pitch, note.velocity, silences.get(note));
       const start = Math.floor(note.start * SR);
       for (let k = 0; k < tone.length && start + k < buf.length; k++) buf[start + k] += tone[k];
       continue;

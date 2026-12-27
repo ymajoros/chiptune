@@ -99,7 +99,7 @@ still render WAVs offline.
 
 The engine is pure Float32 sample generation — inherently portable. Only a few
 Node-specific bits are neutralised **at build time**, so `synth.ts`, `gm.ts`,
-`drums.ts`, `songData.ts` and `midiParse.ts` run unmodified in both places:
+`drums.ts` (with `drumKit.ts` and `drumModes.ts`), `songData.ts` and `midiParse.ts` run unmodified in both places:
 
 - `web/shims/buffer.js` — a `Buffer.from(b64, 'base64')` shim (uses `atob`) for
   `songData.ts`, injected as the `Buffer` global.

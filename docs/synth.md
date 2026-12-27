@@ -109,8 +109,24 @@ bit-identical to plain peak normalisation.
 Linear attack/release (`--attack ms`, `--release ms`, default 5/30). Short =
 crisp/staccato, long = pad-like, zero = audible clicks on every note.
 
+## Drums
+
+With `--drums`, channel 9 plays a synthesized acoustic kit covering GM notes 35–81.
+A struck object is a crowd of resonances set off by one blow, so every instrument
+is a list of modes, each with its own frequency, level and decay:
+
+- `drumModes.ts` turns such a list into sound. A few modes run as recurrences; the
+  hundreds of slow modes of a cymbal are written into overlapping spectra, about
+  ten times cheaper.
+- `drumKit.ts` describes the instruments. Skins ring on membrane modes and slide
+  down in pitch; the snare's wires are simulated springs that only tick when the
+  head throws them; a harder blow is brighter, not just louder.
+- `drums.ts` maps GM notes to instruments and levels, keeps finished strikes for
+  reuse (three per drum and per range of velocity), and lets any hi-hat silence
+  the open one.
+
 ## Notes
 
 - 44.1 kHz, mono unless `--stereo`. Always writes `chiptune.wav`.
-- GM percussion (channel 9) is dropped — sine-on-drum-pitch is just noise.
+- GM percussion (channel 9) is left out unless `--drums` is given (see below).
 - With no file argument it uses the bundled `songData.ts`.

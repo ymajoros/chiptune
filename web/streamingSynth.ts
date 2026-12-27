@@ -42,7 +42,7 @@ import {
   BODY_NORM,
   ENGINE_MAKEUP,
 } from "../synth.ts";
-import { prepareDrums, renderDrum } from "../drums.ts";
+import { drumSilences, prepareDrums, renderDrum } from "../drums.ts";
 
 const SR = 44100;
 const midiToHz = (pitch: number): number => 440 * 2 ** ((pitch - 69) / 12);
@@ -637,10 +637,10 @@ class DrumVoice implements RtVoice {
   done = false;
   private pos = 0;
   private readonly buf: Float32Array;
-  constructor(note: Note, chanKey: string, firstOffset: number) {
+  constructor(note: Note, chanKey: string, firstOffset: number, silencedAfter?: number) {
     this.chanKey = chanKey;
     this.firstOffset = firstOffset;
-    this.buf = renderDrum(note.pitch, note.velocity);
+    this.buf = renderDrum(note.pitch, note.velocity, silencedAfter);
   }
   render(scratch: Float32Array, start: number, count: number): void {
     const end = start + count;
@@ -944,6 +944,7 @@ export class StreamingSynth {
   private song!: Song;
   private opts!: WebRenderOptions;
   private sorted: { s: number; note: Note }[] = [];
+  private silences = new Map<Note, number>(); // drum hits cut short by a later one
   private noteIdx = 0;
   private pos = 0; // playhead in samples
   private active: RtVoice[] = [];
@@ -974,7 +975,9 @@ export class StreamingSynth {
     this.sorted = song.notes
       .map((note) => ({ s: Math.floor(note.start * SR), note }))
       .sort((a, b) => a.s - b.s);
-    prepareDrums(song.notes.filter((n) => n.channel === 9).map((n) => n.pitch));
+    const drumHits = song.notes.filter((n) => n.channel === 9);
+    prepareDrums(drumHits);
+    this.silences = drumSilences(drumHits);
     this.seek(0);
   }
 
@@ -1109,7 +1112,7 @@ export class StreamingSynth {
       const offset = Math.max(0, s - this.pos);
       if (note.channel === 9) {
         if (!this.opts.drums) continue;
-        this.active.push(new DrumVoice(note, `${note.track}:${note.channel}`, offset));
+        this.active.push(new DrumVoice(note, `${note.track}:${note.channel}`, offset, this.silences.get(note)));
       } else {
         const chanKey = `${note.track}:${note.channel}`;
         const v = this.voiceFor ? this.voiceFor(note) : (this.opts as unknown as Voice);

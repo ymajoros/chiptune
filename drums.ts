@@ -1,352 +1,184 @@
 /**
- * drums.ts — synthesize a General MIDI drum hit (channel 10 / index 9).
+ * drums.ts — a General MIDI drum hit (channel 10 / index 9).
  *
- * Percussion isn't pitched playback, it's a transient shaped by physics, so each
- * type has its own recipe rather than an engine + note:
- *   kick  = a sine whose pitch drops fast (the "thump"), quick amp decay
- *   snare = a head ringing on its membrane modes + wires that the head rattles
- *   toms  = pitched sine thump, tuned by the drum
- *   hats, cymbals = a metal plate: a hundred or so uneven modes, each dying at
- *           its own speed, with only a breath of noise from the stick
- * The GM drum map keys these off the note number (36 kick, 38 snare, 42 hat…).
+ * The instruments themselves are in drumKit.ts, built on the struck-object
+ * physics of drumModes.ts. This file maps the GM drum map onto them (36 kick,
+ * 38 snare, 42 hat…), sets their levels, keeps finished strikes for reuse, and
+ * says which hit silences which.
  */
+import { decibels, perceivedLevel, samplesIn, withSeed } from "./drumModes.ts";
+import {
+  bassDrum, chinaCymbal, cowbell, crashCymbal, cuica, handClap, handDrum, hiHat, pedalHiHat, rattle, rideBell,
+  rideCymbal, scraper, shaker, sideStick, smallObject, snareDrum, splashCymbal, tambourine, tom, triangle, vibraslap, whistle,
+} from "./drumKit.ts";
 
-const SR = 44100;
+/** Perceived level at full velocity (dB, see perceivedLevel), and how to strike it at a force of 0..1. */
+type Drum = [level: number, strike: (force: number) => Float32Array];
 
-const rnd = () => Math.random() * 2 - 1;
+const tomTom = (fundamental: number): Drum => [-17.5, (force) => tom(fundamental, 0.2 - 0.0005 * fundamental, force)];
 
-/** One-pole high-pass (for hats/cymbals): y = x - lp, lp += a*(x-lp). */
-function makeHP(a: number) {
-  let lp = 0;
-  return (x: number) => {
-    lp += a * (x - lp);
-    return x - lp;
-  };
+const DRUMS: Record<number, Drum> = {
+  35: [-22.8, (force) => bassDrum(force, { fundamental: 52, start: 170, length: 0.18, click: 0.35 })], // Acoustic Bass Drum
+  36: [-22.9, (force) => bassDrum(force)], // Bass Drum 1
+  37: [-22.7, sideStick],
+  38: [-22, (force) => snareDrum(force)], // Acoustic Snare
+  39: [-20.2, handClap],
+  40: [-23, (force) => snareDrum(force, { pitch: 225, wireLength: 0.1, wireBrightness: 6000 })], // Electric Snare
+  41: tomTom(76), // Low Floor Tom
+  42: [-36, (force) => hiHat(0, force)], // Closed Hi-Hat
+  43: tomTom(90), // High Floor Tom
+  44: [-35.8, pedalHiHat],
+  45: tomTom(108), // Low Tom
+  46: [-31.5, (force) => hiHat(0.85, force)], // Open Hi-Hat
+  47: tomTom(128), // Low-Mid Tom
+  48: tomTom(150), // Hi-Mid Tom
+  49: [-22.3, crashCymbal],
+  50: tomTom(175), // High Tom
+  51: [-30.4, rideCymbal],
+  52: [-23.7, chinaCymbal],
+  53: [-30.6, rideBell],
+  54: [-27, tambourine],
+  55: [-25.2, splashCymbal],
+  56: [-24, cowbell],
+  57: [-22.6, crashCymbal],
+  58: [-19.8, vibraslap],
+  59: [-30.7, rideCymbal],
+  60: [-25.7, () => handDrum(912, 0.02)], // Hi Bongo
+  61: [-24.4, () => handDrum(608, 0.03)], // Low Bongo
+  62: [-28.4, () => handDrum(850, 0.016)], // Mute Hi Conga
+  63: [-23.1, () => handDrum(294, 0.09)], // Open Hi Conga
+  64: [-21.4, () => handDrum(208, 0.1)], // Low Conga
+  65: [-21.9, () => handDrum(273, 0.1, true)], // High Timbale
+  66: [-20.5, () => handDrum(203, 0.11, true)], // Low Timbale
+  67: [-26.1, () => smallObject(0.5, [[1505, 0, 0.09], [3386, -10, 0.07], [5589, -3, 0.05], [7712, -12, 0.035], [9674, -11, 0.03]], { blow: -12, blowTilt: 3 })], // High Agogo
+  68: [-26.2, () => smallObject(0.6, [[1003, 0, 0.12], [2257, -10, 0.09], [3725, -3, 0.07], [5141, -8, 0.05], [7441, -11, 0.035]], { blow: -12, blowTilt: 3 })], // Low Agogo
+  69: [-21.7, () => rattle(0.12, [[5500, 1.6, 0.8], [9700, 1.4, 1]], 0.002, 0.05, 420, 1.1)], // Cabasa
+  70: [-25, () => rattle(0.1, [[6700, 1.8, 0.8], [8900, 1.5, 1]], 0.008, 0.028, 200, 1.2)], // Maracas
+  71: [-22, () => whistle(0.17)], // Short Whistle
+  72: [-19, () => whistle(0.36)], // Long Whistle
+  73: [-23.3, () => scraper(0.07, 9)], // Short Guiro
+  74: [-25.7, () => scraper(0.3, 26)], // Long Guiro
+  75: [-22.1, () => smallObject(0.12, [[2152, 0, 0.012], [2425, -14, 0.01], [5900, -20, 0.005]], { blow: -22 })], // Claves
+  76: [-24.4, () => smallObject(0.16, [[753, 0, 0.014], [1487, -10, 0.01], [1636, -6, 0.01], [2935, -13, 0.007], [4148, -12, 0.005]], { blow: -14 })], // Hi Wood Block
+  77: [-24, () => smallObject(0.18, [[559, 0, 0.016], [1117, -10, 0.012], [1229, -6, 0.012], [2204, -13, 0.008], [3115, -11, 0.006]], { blow: -14 })], // Low Wood Block
+  78: [-20, () => cuica(0.22, 480, 610)], // Mute Cuica
+  79: [-18, () => cuica(0.38, 262, 340)], // Open Cuica
+  80: [-24.6, () => triangle(0.045)], // Mute Triangle
+  81: [-21, () => triangle(0.42)], // Open Triangle
+  82: [-25, shaker], // GM2
+};
+/** Anything outside the map: a quiet tap, so that the part is still heard. */
+const UNKNOWN_DRUM: Drum = [-30, sideStick];
+
+/** Trim of the whole kit (dB), so that it sits in a song where the previous one did. */
+const KIT_LEVEL = 1.5;
+
+/** A single strike. Computing one takes milliseconds; `renderDrum` keeps and reuses them. */
+export function strikeDrum(note: number, velocity: number, seed?: number): Float32Array {
+  const [level, strike] = DRUMS[note] ?? UNKNOWN_DRUM;
+  const samples = withSeed(seed, () => strike(velocity / 127));
+  return scaled(samples, decibels(level + KIT_LEVEL - perceivedLevel(samples)) * loudness(velocity));
 }
 
-/** Sine with an exponential pitch drop from f0 to f1, and exponential amp decay. */
-function thump(n: number, f0: number, f1: number, pitchTau: number, ampTau: number, click = 0): Float32Array {
-  const out = new Float32Array(n);
-  let ph = 0;
-  for (let k = 0; k < n; k++) {
-    const t = k / SR;
-    const f = f1 + (f0 - f1) * Math.exp(-t / pitchTau);
-    ph += (2 * Math.PI * f) / SR;
-    let s = Math.sin(ph) * Math.exp(-t / ampTau);
-    if (click && k < 60) s += click * rnd() * (1 - k / 60); // attack transient
-    out[k] = s;
+const loudness = (velocity: number): number => (velocity / 127) ** 1.2;
+const scaled = (samples: Float32Array, gain: number): Float32Array => samples.map((sample) => sample * gain);
+
+// ---- finished strikes, kept for reuse ----
+
+/** Strikes are computed at these velocities; a hit takes the timbre of the nearest and its own volume. */
+const STRUCK_VELOCITIES = [40, 70, 95, 118];
+/** Different strikes per drum and velocity: enough that a repeated hat is not a copy of itself. */
+const STRIKES_KEPT = 3;
+
+interface KeptStrikes {
+  velocity: number;
+  strikes: Float32Array[];
+  wanted: number; // how many different strikes to compute before reusing them
+  next: number;
+}
+const kept = new Map<string, KeptStrikes>();
+
+const struckVelocity = (velocity: number): number =>
+  STRUCK_VELOCITIES.reduce((best, candidate) => (Math.abs(candidate - velocity) < Math.abs(best - velocity) ? candidate : best));
+const keyOf = (note: number, velocity: number): string => `${note}:${struckVelocity(velocity)}`;
+
+function keptStrikes(note: number, velocity: number): KeptStrikes {
+  const key = keyOf(note, velocity);
+  let entry = kept.get(key);
+  if (!entry) {
+    entry = { velocity: struckVelocity(velocity), strikes: [], wanted: STRIKES_KEPT, next: 0 };
+    kept.set(key, entry);
   }
-  return out;
-}
-
-/** Decaying filtered noise (snare wires, air). */
-function noiseBurst(n: number, ampTau: number, hpA: number): Float32Array {
-  const out = new Float32Array(n);
-  const hp = makeHP(hpA);
-  for (let k = 0; k < n; k++) out[k] = hp(rnd()) * Math.exp(-(k / SR) / ampTau);
-  return out;
-}
-
-/** Stateful RBJ band-pass (for the snare's "crack" / tuned noise). */
-function makeBP(fc: number, q: number) {
-  const w0 = (2 * Math.PI * fc) / SR;
-  const alpha = Math.sin(w0) / (2 * q);
-  const a0 = 1 + alpha;
-  const b0 = alpha / a0,
-    b2 = -alpha / a0,
-    a1 = (-2 * Math.cos(w0)) / a0,
-    a2 = (1 - alpha) / a0;
-  let x1 = 0,
-    x2 = 0,
-    y1 = 0,
-    y2 = 0;
-  return (x: number) => {
-    const y = b0 * x + b2 * x2 - a1 * y1 - a2 * y2;
-    x2 = x1;
-    x1 = x;
-    y2 = y1;
-    y1 = y;
-    return y;
-  };
-}
-
-/** One vibration mode: frequency (Hz), amplitude, decay time constant (s). */
-type Mode = [freq: number, amp: number, tau: number];
-
-/** Add four decaying sines to `out`: y = c*y1 - q*y2 for each. */
-function ringFour(out: Float32Array, m: number, c: Float64Array, q: Float64Array, y1: Float64Array, y2: Float64Array): void {
-  const c0 = c[0], c1 = c[1], c2 = c[2], c3 = c[3], q0 = q[0], q1 = q[1], q2 = q[2], q3 = q[3];
-  let a1 = y1[0], b1 = y1[1], d1 = y1[2], e1 = y1[3], a2 = y2[0], b2 = y2[1], d2 = y2[2], e2 = y2[3];
-  for (let k = 0; k < m; k++) {
-    const a = c0 * a1 - q0 * a2, b = c1 * b1 - q1 * b2, d = c2 * d1 - q2 * d2, e = c3 * e1 - q3 * e2;
-    out[k] += a + b + d + e;
-    a2 = a1; a1 = a; b2 = b1; b1 = b; d2 = d1; d1 = d; e2 = e1; e1 = e;
-  }
+  return entry;
 }
 
 /**
- * Sum of decaying sines, each with its own decay — what makes a hit read as a
- * skin or as metal rather than as a puff of air. Every mode is a two-multiply
- * recurrence, stopped once it is 52 dB down; they run four at a time because a
- * lone recurrence spends most of its time waiting for its own previous sample.
+ * Compute the strikes `hits` will need, and forget the others. Without this each
+ * drum is computed when it is first hit, too slow for a live audio block.
  */
-function ringModes(n: number, modes: Mode[]): Float32Array {
-  const out = new Float32Array(n);
-  // longest first, so the four modes of a group stop at about the same time
-  const live = modes.filter(([f]) => f < SR * 0.46).sort((a, b) => b[2] - a[2]);
-  const c = new Float64Array(4), q = new Float64Array(4), y1 = new Float64Array(4), y2 = new Float64Array(4);
-  for (let i = 0; i < live.length; i += 4) {
-    c.fill(0); q.fill(0); y1.fill(0); y2.fill(0);
-    for (let j = 0; j < 4 && i + j < live.length; j++) {
-      const [f, a, tau] = live[i + j];
-      const w = (2 * Math.PI * f) / SR, r = Math.exp(-1 / (tau * SR)), ph = 2 * Math.PI * Math.random();
-      c[j] = 2 * r * Math.cos(w);
-      q[j] = r * r;
-      y1[j] = (a * Math.sin(ph - w)) / r;
-      y2[j] = (a * Math.sin(ph - 2 * w)) / (r * r);
-    }
-    ringFour(out, Math.min(n, Math.ceil(live[i][2] * 6 * SR)), c, q, y1, y2);
+export function prepareDrums(hits: { pitch: number; velocity: number }[]): void {
+  const needed = new Map<string, number>();
+  for (const hit of hits) {
+    const key = keyOf(hit.pitch, hit.velocity);
+    needed.set(key, (needed.get(key) ?? 0) + 1);
   }
-  return out;
-}
-
-/**
- * A struck metal plate: `count` modes spread unevenly from `lo` to `hi` Hz. The
- * higher a mode, the sooner it dies. `tilt` > 0 favours the high modes. Drawn
- * afresh on each call, so no two strikes are the same.
- */
-function plate(n: number, count: number, lo: number, hi: number, tau: number, tilt: number): Float32Array {
-  const modes: Mode[] = [];
-  for (let i = 0; i < count; i++) {
-    const f = lo * (hi / lo) ** ((i + 0.15 + 0.7 * Math.random()) / count);
-    const amp = ((0.4 + 0.6 * Math.random()) * (f / lo) ** tilt) / Math.sqrt(count);
-    modes.push([f, amp, tau * (0.6 + 0.8 * Math.random()) * (lo / f) ** 0.45]);
+  for (const key of kept.keys()) if (!needed.has(key)) kept.delete(key);
+  for (const hit of hits) {
+    const entry = keptStrikes(hit.pitch, hit.velocity);
+    entry.wanted = Math.min(STRIKES_KEPT, needed.get(keyOf(hit.pitch, hit.velocity))!);
+    entry.next = 0;
+    while (entry.strikes.length < entry.wanted) entry.strikes.push(strikeDrum(hit.pitch, entry.velocity));
   }
-  return ringModes(n, modes);
 }
-
-/** Hi-hat: two small cymbals pressed together; `tau` is how loosely. */
-function hiHat(n: number, tau: number): Float32Array {
-  const out = plate(n, 150, 3600, 15500, tau * 1.3, 0.35);
-  const hp = makeHP(0.5);
-  const stick = makeBP(8500, 0.7);
-  const stickTau = Math.min(0.012, tau * 0.3);
-  for (let k = 0; k < n; k++) {
-    const t = k / SR;
-    const air = stick(rnd()) * (0.5 * Math.exp(-t / stickTau) + 0.16 * Math.exp(-t / tau));
-    out[k] = hp(out[k]) * Math.min(1, t / 0.0005) * Math.exp(-t / (tau * 3)) + air;
-  }
-  return out;
-}
-
-/** Crash, splash, china: a large plate; the sparkle fades before the low modes. */
-function crashCymbal(n: number, lo: number, tau: number, air: number): Float32Array {
-  const out = plate(n, 200, lo, 14500, tau, 0.22);
-  const hp = makeHP(0.12);
-  const stick = makeBP(6500, 0.6);
-  for (let k = 0; k < n; k++) {
-    const t = k / SR;
-    out[k] = hp(out[k]) * Math.min(1, 0.35 + t / 0.006)
-      + stick(rnd()) * (0.8 * Math.exp(-t / 0.03) + air * Math.exp(-t / 0.25));
-  }
-  return out;
-}
-
-/** Ride: the stick's "ting" (`ting` modes, inharmonic so it is not a note) over a plate that whispers. */
-function rideCymbal(n: number, ting: Mode[], wash: number): Float32Array {
-  const out = plate(n, 170, 900, 14000, 0.42, 0.3);
-  const ping = ringModes(n, ting.map(([f, a, tau]): Mode => [f * (1 + 0.01 * rnd()), a, tau]));
-  const hp = makeHP(0.08);
-  const stick = makeBP(5200, 1);
-  for (let k = 0; k < n; k++) {
-    const t = k / SR;
-    out[k] = wash * hp(out[k]) * Math.min(1, 0.2 + t / 0.01) + ping[k] 
-      + stick(rnd()) * (0.5 * Math.exp(-t / 0.003) + 0.03 * Math.exp(-t / 0.2));
-  }
-  return out;
-}
-
-// Modes of a round membrane, relative to the lowest: ratio, amplitude, decay (s).
-const HEAD: Mode[] = [
-  [1, 1, 0.05], [1.59, 0.8, 0.045], [2.14, 0.6, 0.04], [2.3, 0.5, 0.037],
-  [2.65, 0.45, 0.034], [2.92, 0.4, 0.03], [3.5, 0.34, 0.026], [4.6, 0.28, 0.022],
-  [5.9, 0.22, 0.018], [7.4, 0.17, 0.015], [9.3, 0.13, 0.012], [11.8, 0.1, 0.01],
-];
-
-/**
- * Snare: a head on its real modes, and wires that only sound because the head
- * shakes them. Left to ring by themselves the wires are plain filtered noise
- * ("shhh"), so their level follows the head: they rattle twice per cycle of it
- * and stop with it.
- */
-function snare(n: number): Float32Array {
-  const f0 = 190 * (1 + 0.012 * rnd());
-  const head = ringModes(n, HEAD.map(([r, a, tau]): Mode => [r * f0, a, tau]));
-  const low = makeBP(1900, 1.5), mid = makeBP(3500, 1.3), high = makeBP(6500, 1.1);
-  const soften = makeHP(0.72); // its low-pass side: takes the hiss off the wires
-  const stick = makeBP(2600, 0.8);
-  // the wires touch the head again a moment later: a short comb, a little colour
-  const echo = new Float32Array(Math.round(0.0017 * SR));
-  let follow = 0;
-  const out = new Float32Array(n);
-  for (let k = 0; k < n; k++) {
-    const t = k / SR;
-    const h = head[k] * Math.min(1, t / 0.0004);
-    follow += 0.05 * (Math.abs(h) - follow);
-    const r = rnd() + 0.42 * echo[k % echo.length];
-    echo[k % echo.length] = r;
-    const rattle = 0.45 + 0.55 * Math.abs(Math.sin(2 * Math.PI * f0 * t));
-    const buzz = 1.25 * low(r) + 1.15 * mid(r) + 0.6 * high(r);
-    const wires = (buzz - soften(buzz))
-      * ((0.9 * Math.exp(-t / 0.024) + 0.16 * Math.exp(-t / 0.05)) * rattle * Math.min(1, 0.2 + t / 0.001) + 0.3 * follow);
-    out[k] = Math.tanh(1.8 * (0.36 * h + 1.3 * wires + 1.5 * stick(rnd()) * Math.exp(-t / 0.0025)));
-  }
-  return out;
-}
-
-const secs = (s: number) => Math.max(1, Math.floor(s * SR));
-
-/** Strikes kept per drum: enough that a repeated hat is not a copy of itself. */
-const TAKES = 3;
-const takes = new Map<number, { bufs: Float32Array[]; next: number }>();
 
 /**
  * Render a GM drum note. Returns the hit (its own length/decay — the MIDI note
  * duration is ignored, as a drum rings for as long as it physically rings).
- *
- * Ringing a cymbal's modes costs milliseconds, too much to redo on every hit in
- * a live block, so each drum is struck TAKES times and those strikes are reused
- * in turn. Call `prepareDrums` first to pay for them before playback.
+ * `silencedAfter` seconds (see drumSilences), it is damped by hand or pedal.
  */
-export function renderDrum(note: number, velocity: number): Float32Array {
-  const bank = drumBank(note);
-  const g = (velocity / 127) ** 1.2;
-  const out = bank.bufs[bank.next].map((x) => x * g);
-  bank.next = (bank.next + 1) % TAKES;
-  return out;
-}
+export function renderDrum(note: number, velocity: number, silencedAfter = Infinity): Float32Array {
+  const entry = keptStrikes(note, velocity);
+  if (entry.strikes.length <= entry.next) entry.strikes.push(strikeDrum(note, entry.velocity));
+  const strike = entry.strikes[entry.next];
+  entry.next = (entry.next + 1) % Math.max(entry.wanted, entry.strikes.length);
+  const gain = loudness(velocity) / loudness(entry.velocity);
+  const start = silencedAfter * SAMPLES_PER_SECOND;
+  if (start >= strike.length) return scaled(strike, gain);
 
-/** Strike every drum in `notes` ahead of time. */
-export function prepareDrums(notes: Iterable<number>): void {
-  for (const note of new Set(notes)) drumBank(note);
-}
-
-function drumBank(note: number) {
-  let bank = takes.get(note);
-  if (!bank) {
-    bank = { bufs: Array.from({ length: TAKES }, () => strike(note)), next: 0 };
-    takes.set(note, bank);
+  const output = scaled(strike.subarray(0, Math.floor(start) + samplesIn(0.05)), gain);
+  const from = Math.floor(start);
+  for (let index = from; index < output.length; index++) {
+    output[index] *= Math.exp(-(index - from) / DAMPING_SAMPLES) * Math.min(1, (output.length - index) / 200);
   }
-  return bank;
+  return output;
 }
+const SAMPLES_PER_SECOND = samplesIn(1);
+const DAMPING_SAMPLES = 0.0068 * SAMPLES_PER_SECOND; // the pedal closes in about ten milliseconds
 
-/** One full-velocity strike of a GM drum. */
-function strike(note: number): Float32Array {
-  let buf: Float32Array;
-  let gain = 1;
+// ---- one hit silencing another ----
 
-  switch (note) {
-    case 35: // Acoustic Bass Drum
-    case 36: {
-      // Bass Drum: a sub "thump" (pitch-dropping sine) LAYERED with a short
-      // band-passed "beater click" ~2.8kHz — the click is what makes a kick read
-      // as a real drum being struck rather than a synth boom.
-      const n = secs(0.13);
-      const sub = thump(n, 155, 62, 0.022, 0.08, 0);
-      const bp = makeBP(2800, 0.8);
-      buf = new Float32Array(n);
-      for (let k = 0; k < n; k++) {
-        const click = k < secs(0.012) ? bp(rnd()) * Math.exp(-(k / SR) / 0.004) : 0;
-        buf[k] = sub[k] + 0.5 * click;
-      }
-      gain = 0.6;
-      break;
+/** A ringing drum is silenced by these: the open hi-hat by any other hi-hat, and so on. */
+const SILENCED_BY: Record<number, number[]> = {
+  46: [42, 44, 46], // hi-hat
+  72: [71, 72], // whistle
+  74: [73, 74], // guiro
+  79: [78, 79], // cuica
+  81: [80, 81], // triangle
+};
+
+/** For each hit that a later one silences: after how many seconds. Tracks share one kit. */
+export function drumSilences<Hit extends { start: number; pitch: number }>(hits: Hit[]): Map<Hit, number> {
+  const silences = new Map<Hit, number>();
+  const ringing = new Map<number, Hit[]>();
+  for (const hit of [...hits].sort((left, right) => left.start - right.start)) {
+    for (const [pitch, silencers] of Object.entries(SILENCED_BY)) {
+      if (!silencers.includes(hit.pitch)) continue;
+      const earlier = ringing.get(Number(pitch)) ?? [];
+      // hits written at the same instant sound together
+      for (const other of earlier) if (other.start < hit.start) silences.set(other, hit.start - other.start);
+      ringing.set(Number(pitch), earlier.filter((other) => other.start === hit.start));
     }
-    case 37: // Side Stick
-      buf = thump(secs(0.06), 1800, 1200, 0.004, 0.03, 1.2);
-      gain = 0.7;
-      break;
-    case 38: // Acoustic Snare
-    case 40: // Electric Snare
-      buf = snare(secs(0.24));
-      gain = 0.42;
-      break;
-    case 39: {
-      // Hand Clap: a few quick noise bursts
-      const n = secs(0.18);
-      buf = new Float32Array(n);
-      const hp = makeHP(0.4);
-      for (let k = 0; k < n; k++) {
-        const t = k / SR;
-        const burst = t < 0.02 || (t > 0.01 && t < 0.03) || (t > 0.02 && t < 0.045);
-        buf[k] = hp(rnd()) * Math.exp(-t / 0.05) * (burst ? 1 : 0.5);
-      }
-      gain = 0.9;
-      break;
-    }
-    case 42: // Closed Hi-Hat
-    case 44: // Pedal Hi-Hat
-      buf = hiHat(secs(0.14), 0.03);
-      gain = 0.097;
-      break;
-    case 46: // Open Hi-Hat
-      buf = hiHat(secs(0.6), 0.13);
-      gain = 0.113;
-      break;
-    case 49: // Crash 1
-    case 57: // Crash 2
-      buf = crashCymbal(secs(1.7), 480, 0.95, 0.14);
-      gain = 0.127;
-      break;
-    case 52: // Chinese — trashier: more noise, shorter
-      buf = crashCymbal(secs(1.0), 620, 0.55, 0.3);
-      gain = 0.127;
-      break;
-    case 55: // Splash — small, quick
-      buf = crashCymbal(secs(0.6), 760, 0.32, 0.14);
-      gain = 0.127;
-      break;
-    case 51: // Ride
-    case 59:
-      buf = rideCymbal(secs(0.9), [[2930, 0.06, 0.09], [4180, 0.055, 0.08], [5370, 0.05, 0.07], [7110, 0.04, 0.05]], 0.35);
-      gain = 0.102;
-      break;
-    case 53: // Ride Bell — more ting, less wash
-      buf = rideCymbal(secs(0.9), [[1350, 0.08, 0.12], [2000, 0.1, 0.14], [3430, 0.09, 0.11], [4960, 0.07, 0.08]], 0.28);
-      gain = 0.16;
-      break;
-    case 54: // Tambourine
-      buf = noiseBurst(secs(0.15), 0.06, 0.85);
-      gain = 0.5;
-      break;
-    case 56: {
-      // Cowbell: two square-ish tones
-      const n = secs(0.25);
-      buf = new Float32Array(n);
-      for (let k = 0; k < n; k++) {
-        const t = k / SR;
-        const s = Math.sign(Math.sin(2 * Math.PI * 540 * t)) + Math.sign(Math.sin(2 * Math.PI * 800 * t));
-        buf[k] = 0.3 * s * Math.exp(-t / 0.1);
-      }
-      gain = 0.55;
-      break;
-    }
-    default: {
-      // Toms (41-50) and everything else: a pitched thump tuned by note number.
-      if (note >= 41 && note <= 50) {
-        const f = 90 * 2 ** ((note - 43) / 12); // higher note number -> higher tom
-        buf = thump(secs(0.3), f * 1.8, f, 0.04, 0.18, 0.2);
-        gain = 1.0;
-      } else {
-        // unknown percussion: a short bright click
-        buf = noiseBurst(secs(0.08), 0.04, 0.6);
-        gain = 0.5;
-      }
-    }
+    if (hit.pitch in SILENCED_BY) ringing.set(hit.pitch, [...(ringing.get(hit.pitch) ?? []), hit]);
   }
-
-  const g = gain * 0.6;
-  const fade = 200; // ends on silence even when the ring outlasts the buffer
-  for (let k = 0; k < buf.length; k++) buf[k] *= g * Math.min(1, (buf.length - k) / fade);
-  return buf;
+  return silences;
 }
