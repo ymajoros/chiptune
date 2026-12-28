@@ -158,11 +158,16 @@ is a list of modes, each with its own frequency, level and decay:
 - `drumKit.ts` describes the instruments. Skins ring on membrane modes and slide
   down in pitch; the snare's wires are simulated springs that only tick when the
   head throws them; a harder blow is brighter, not just louder.
-- `crash.ts` is a larger crash (`largeCrash`): 1500 modes spread evenly in hertz and
-  a wash of several seconds. About 45 ms per strike; not mapped to a GM note yet.
-- `drummer.ts` (`playDrums`) plays a whole part offline: every strike is computed
-  for its own force, none is reused and none is soft-clipped, so repeated hits stop
-  sounding like a machine. Slower than `drums.ts`, which live playback still uses.
+- `acousticDrums.ts` (`strikeTable`) is a second model, closer to recorded drums: the
+  skin's few low modes, and above them dense noise whose level in 13 bands follows the
+  strike moment by moment. The body is the same at every strike, the attack and the
+  wires are new. The wires answer about ten milliseconds after the stick, as in
+  Torin, Hamilton and Bilbao's simulation (DAFx 2014).
+- `drumTables.ts` holds its numbers (levels and durations, no sound), fitted on CC0
+  recordings: Virtuosity Drums, Big Rusty Drums, VCSL claps.
+- `drummer.ts` (`playDrums`) plays a whole part offline with these drums and never
+  reuses a strike: 8 to 18 ms per strike on a busy PC, about 50 for a crash or a ride.
+  Live playback still uses `drums.ts`.
 - `drums.ts` maps GM notes to instruments and levels, keeps finished strikes for
   reuse (three per drum and per range of velocity), and lets any hi-hat silence
   the open one.

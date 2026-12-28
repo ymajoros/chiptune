@@ -9,13 +9,33 @@ const likeness = (left: Float32Array, right: Float32Array): number => {
   return product / Math.sqrt(energyLeft * energyRight);
 };
 
-test("no two equal strikes are copies of each other", () => {
+/** What is left once the low end is taken away. */
+const top = (samples: Float32Array): Float32Array => {
+  const slope = samples.map((value, index) => value - (samples[index - 1] ?? 0));
+  return slope.map((value, index) => value - (slope[index - 1] ?? 0));
+};
+const fourStrikes = (pitch: number): Float32Array[] => {
+  const track = playDrums([0, 1, 2, 3].map((start) => ({ start, pitch, velocity: 100 })), 4);
+  return [0, 1, 2, 3].map((start) => track.slice(samplesIn(start), samplesIn(start) + 6000));
+};
+
+// Recorded kits: repeated strikes are 0.95 alike or more for skins, but their top end never is.
+test("the attack and the wires are new at every strike", () => {
   for (const pitch of [36, 38, 39, 42]) {
-    const track = playDrums([0, 1, 2, 3].map((start) => ({ start, pitch, velocity: 100 })), 4);
-    const strikes = [0, 1, 2, 3].map((start) => track.subarray(samplesIn(start), samplesIn(start) + 3000));
+    const strikes = fourStrikes(pitch).map(top);
     for (let index = 1; index < 4; index++) {
       const value = likeness(strikes[0], strikes[index]);
-      assert.ok(value < 0.998, `drum ${pitch}: likeness ${value}`);
+      assert.ok(value < 0.6, `drum ${pitch}: likeness ${value}`);
+    }
+  }
+});
+
+test("the body of a drum stays the same drum", () => {
+  for (const pitch of [36, 38]) {
+    const strikes = fourStrikes(pitch);
+    for (let index = 1; index < 4; index++) {
+      const value = likeness(strikes[0], strikes[index]);
+      assert.ok(value > 0.75, `drum ${pitch}: likeness ${value}`);
     }
   }
 });
