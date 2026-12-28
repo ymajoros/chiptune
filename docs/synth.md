@@ -160,9 +160,18 @@ is a list of modes, each with its own frequency, level and decay:
   head throws them; a harder blow is brighter, not just louder.
 - `crash.ts` is a larger crash (`largeCrash`): 1500 modes spread evenly in hertz and
   a wash of several seconds. About 45 ms per strike; not mapped to a GM note yet.
+- `drummer.ts` (`playDrums`) plays a whole part offline: every strike is computed
+  for its own force, none is reused and none is soft-clipped, so repeated hits stop
+  sounding like a machine. Slower than `drums.ts`, which live playback still uses.
 - `drums.ts` maps GM notes to instruments and levels, keeps finished strikes for
   reuse (three per drum and per range of velocity), and lets any hi-hat silence
   the open one.
+
+## Brass
+
+`brass.ts` (`playBrass`, `playSection`) computes trumpet, trombone and saxophone:
+the harder a note is blown the more harmonics it has, it slides up into its pitch,
+breathes and wavers, and players in a section are slightly apart. Offline only.
 
 ## Notes
 
