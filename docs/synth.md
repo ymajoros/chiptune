@@ -60,6 +60,10 @@ No oscillator, no spectrum specified — the sound emerges from the model.
 - Voices: `string`, `harp`, `mute`
 - Knobs: `--ks-decay` (sustain), `--ks-damping` (brightness)
 
+Electric strings: `pluck: "pickedBass"` is a bass played with a pick, and
+`pluck: "cleanElectric"` a clean guitar heard through its magnetic pickup
+(`pickup`), which follows the speed of the string and so keeps its high partials.
+
 #### Three qualities for plucked strings
 
 `--gm --strings light|medium|rich` ([`strings.ts`](../strings.ts)) changes how the
@@ -154,6 +158,8 @@ is a list of modes, each with its own frequency, level and decay:
 - `drumKit.ts` describes the instruments. Skins ring on membrane modes and slide
   down in pitch; the snare's wires are simulated springs that only tick when the
   head throws them; a harder blow is brighter, not just louder.
+- `crash.ts` is a larger crash (`largeCrash`): 1500 modes spread evenly in hertz and
+  a wash of several seconds. About 45 ms per strike; not mapped to a GM note yet.
 - `drums.ts` maps GM notes to instruments and levels, keeps finished strikes for
   reuse (three per drum and per range of velocity), and lets any hi-hat silence
   the open one.

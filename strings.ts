@@ -28,6 +28,7 @@ export interface PluckConfig {
   sizzle: number; // seconds for what lies around 3 kHz to fall 60 dB
   stiff: number; // inharmonicity B at middle C: partial n sits at n·f·√(1 + B·n²)
   touch: number; // 0..1 contact noise of the finger or pick
+  pickup?: number; // 0..1: a magnetic pickup hears how fast the string moves, not where it is, so high partials stay strong
   body: BodyMode[];
   direct: number; // level of the string heard without the body
   second?: { cents: number; level: number; ring: number }; // rich: the other direction of vibration
@@ -52,6 +53,10 @@ export const PLUCKS: Record<string, PluckConfig> = {
   steel: { point: 0.15, finger: 4200, ring: 6, ringTilt: -0.6, sizzle: 1.1, stiff: 1.2e-4, touch: 0.2, body: GUITAR_BODY, direct: 0.7, second: { cents: 1.1, level: 0.4, ring: 1.6 }, open: GUITAR_OPEN, answer: 0.015, level: 1, damp: 0.25 },
   banjo: { point: 0.11, finger: 5500, ring: 1.3, ringTilt: -0.5, sizzle: 0.4, stiff: 1e-4, touch: 0.25, body: SKIN_BODY, direct: 0.45, second: { cents: 1.4, level: 0.35, ring: 1.6 }, open: [50, 55, 59, 62, 67], answer: 0.015, level: 1, damp: 0.2 },
   pizzicato: { point: 0.2, finger: 1500, ring: 0.8, ringTilt: -0.5, sizzle: 0.15, stiff: 5e-5, touch: 0.12, body: FIDDLE_BODY, direct: 0.4, second: { cents: 1.5, level: 0.3, ring: 1.4 }, level: 1, damp: 0.15 },
+  // An electric bass played with a pick, a quarter of the way along the string (full fundamental, second partial about half): no wooden body, a long ring, wire-wound brightness that dies first.
+  pickedBass: { point: 0.27, finger: 2600, ring: 2.2, ringTilt: -0.55, sizzle: 0.45, stiff: 1.6e-4, touch: 0.16, body: [], direct: 1, second: { cents: 0.8, level: 0.35, ring: 1.5 }, level: 1, damp: 0.12 },
+  // A clean electric guitar: a pick on thin steel strings, heard by the pickup alone, so no wooden body.
+  cleanElectric: { point: 0.15, finger: 7500, ring: 4.5, ringTilt: -0.55, sizzle: 1.6, stiff: 1e-4, touch: 0.2, pickup: 0.95, body: [], direct: 1, second: { cents: 1.3, level: 0.4, ring: 1.5 }, level: 1, damp: 0.18 },
   harp: { point: 0.33, finger: 2200, ring: 5, ringTilt: -0.7, sizzle: 0.6, stiff: 5e-5, touch: 0.05, body: HARP_BODY, direct: 0.7, second: { cents: 0.7, level: 0.4, ring: 1.6 }, open: [36, 43, 48, 52, 55, 60, 64, 67], answer: 0.015, level: 1, damp: 0.6 },
 };
 
@@ -90,13 +95,14 @@ export function pluckDrive(cfg: PluckConfig, name: string, hard: number, sr: num
   if (known) return known;
   const n = Math.floor(0.11 * sr), x = new Float32Array(n), y = new Float32Array(n);
   const f = 1 - Math.exp((-TAU * cfg.finger * (0.8 + 0.5 * hard)) / sr), leak = Math.exp((-TAU * 90) / sr), tau = 0.0025 * sr;
+  const pickup = cfg.pickup ?? 0, speed = sr / (TAU * 400); // both readings are equally loud at 400 Hz
   let l1 = 0, l2 = 0, sum = 0, seed = 12345 + Math.round(1000 * hard), noise = 0;
   for (let k = 0; k < n; k++) {
     seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
     noise += 0.5 * (seed / 2147483648 - noise);
     const e = k < 6 * tau ? Math.min(1, k / 20) * Math.exp(-k / tau) : 0;
     l1 += f * ((k === 0 ? 1 : 0) - l1); l2 += f * (l1 - l2); sum = leak * sum + l2; // a displaced string: partials fall as 1/n
-    x[k] = sum + cfg.touch * (0.5 + hard) * 0.12 * noise * e;
+    x[k] = (1 - pickup) * sum + pickup * l2 * speed + cfg.touch * (0.5 + hard) * 0.12 * noise * e;
   }
   for (let k = 0; k < n; k++) y[k] = cfg.direct * x[k];
   for (const [fm, qm, gm] of cfg.body) {
