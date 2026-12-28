@@ -49,3 +49,16 @@ test("a harder stroke is louder, and the same seed plays the same thing", () => 
   const hits = [{ start: 0, pitch: 36, velocity: 90 }, { start: 0.2, pitch: 42, velocity: 60 }];
   assert.deepEqual(playDrums(hits, 1), playDrums(hits, 1));
 });
+
+test("snapping fingers ring once near 2 kHz and are gone in milliseconds", () => {
+  const sound = playDrums([{ start: 0, pitch: 39, velocity: 110 }], 0.2, { fingers: 1 });
+  const peak = sound.reduce((best, value, index) => (Math.abs(value) > Math.abs(sound[best]) ? index : best), 0);
+  const energy = (from: number, to: number): number => sound.subarray(peak + from * 44.1, peak + to * 44.1).reduce((sum, value) => sum + value * value, 0) / (to - from);
+  assert.ok(10 * Math.log10(energy(8, 12) / energy(0, 1)) < -20);
+  const at = (frequency: number): number => {
+    let cosine = 0, sine = 0;
+    for (let index = 0; index < 600; index++) { const angle = (2 * Math.PI * frequency * index) / 44100; cosine += sound[index + 380] * Math.cos(angle); sine += sound[index + 380] * Math.sin(angle); }
+    return Math.hypot(cosine, sine);
+  };
+  assert.ok(at(2100) > 3 * at(900) && at(2100) > 2 * at(6000));
+});

@@ -167,7 +167,8 @@ is a list of modes, each with its own frequency, level and decay:
   recordings: Virtuosity Drums, Big Rusty Drums, VCSL claps.
 - `drummer.ts` (`playDrums`) plays a whole part offline with these drums and never
   reuses a strike: 8 to 18 ms per strike on a busy PC, about 50 for a crash or a ride.
-  Live playback still uses `drums.ts`.
+  Live playback still uses `drums.ts`. `fingers: n` turns the clap (39) into finger snaps:
+  one resonance near 2.1 kHz that loses 20 dB in about 5 ms, measured on 16 CC0 snaps.
 - `drums.ts` maps GM notes to instruments and levels, keeps finished strikes for
   reuse (three per drum and per range of velocity), and lets any hi-hat silence
   the open one.
@@ -177,6 +178,16 @@ is a list of modes, each with its own frequency, level and decay:
 `brass.ts` (`playBrass`, `playSection`) computes trumpet, trombone and saxophone:
 the harder a note is blown the more harmonics it has, it slides up into its pitch,
 breathes and wavers, and players in a section are slightly apart. Offline only.
+
+## Organ
+
+`organ.ts` (`playOrgan`) computes two electric organs. Keys are switches: full level at
+once, no velocity, steady until released, all notes sharing free-running generators.
+`tonewheel` adds one sine per drawbar with foldback, leakage between wheels, nine
+contacts closing at slightly different moments (the click) and optional percussion.
+`transistor` divides square waves by octaves through one fixed filter; its spectrum was
+compared with a CC0 Unitra B-11 (Caveman Cosmonaut). `scannerChorus` and
+`rotarySpeaker` follow. Offline only.
 
 ## Notes
 
