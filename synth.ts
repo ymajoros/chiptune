@@ -18,6 +18,7 @@ import { song as bundledSong } from "./web/demoSong.ts";
 import { gmVoice, GM_NAMES } from "./gm.ts";
 import { drumSilences, renderDrum } from "./drums.ts";
 import { pluckString, PLUCKS, STRING_QUALITIES, type StringQuality } from "./strings.ts";
+import { createEffectChain, type EffectSettings } from "./effects.ts";
 
 const SR = 44100; // sample rate
 const DROP_DRUMS = true; // channel 9 = GM percussion; sine drums sound bad
@@ -199,6 +200,7 @@ export interface RenderOptions {
   drums?: boolean; // synthesize channel-10 percussion (see drums.ts)
   compress?: Compress; // master bus compression (glue; brings sustained parts up)
   voiceOverrides?: Record<string, VoiceOverride>; // per "track:channel" instrument/param edits
+  partEffects?: Record<string, EffectSettings[]>; // per "track:channel" effects, stereo render only; drums stay dry
 }
 
 /** Master bus compressor: soft-knee, peak-detecting, stereo-linked. */
@@ -1001,13 +1003,36 @@ export function render(song: Song, opts: RenderOptions = DEFAULT_OPTS): Float32A
   return out;
 }
 
+/** Render the parts that have their own effects; the drums (channel 10) are never sent through them. */
+function renderPartsWithEffects(song: Song, opts: RenderOptions, left: Float32Array, right: Float32Array): Song {
+  const effects = opts.partEffects ?? {};
+  const keyOf = (note: Note): string => `${note.track}:${note.channel}`;
+  const hasEffects = (note: Note): boolean => note.channel !== 9 && (effects[keyOf(note)]?.length ?? 0) > 0;
+  for (const [key, settings] of Object.entries(effects)) {
+    const notes = song.notes.filter((note) => hasEffects(note) && keyOf(note) === key);
+    if (notes.length === 0) continue;
+    const partLeft = renderDry({ ...song, notes }, opts, voiceResolver(song, opts));
+    const partRight = Float32Array.from(partLeft);
+    createEffectChain(settings, SR).process(partLeft, partRight);
+    for (let k = 0; k < left.length; k++) {
+      left[k] += partLeft[k];
+      right[k] += partRight[k];
+    }
+  }
+  return { ...song, notes: song.notes.filter((note) => !hasEffects(note)) };
+}
+
 /**
  * Stereo render. The dry mix is centered; a ping-pong delay bounces echoes
  * L<->R, and the reverb uses decorrelated L/R comb lengths for width.
  * Returns [left, right].
  */
 export function renderStereo(song: Song, opts: RenderOptions = DEFAULT_OPTS): [Float32Array, Float32Array] {
-  const dryMono = renderDry(song, opts, voiceResolver(song, opts));
+  const total = Math.floor((song.duration + 0.5) * SR);
+  const partsLeft = new Float32Array(total);
+  const partsRight = new Float32Array(total);
+  const plain = opts.partEffects ? renderPartsWithEffects(song, opts, partsLeft, partsRight) : song;
+  const dryMono = renderDry(plain, opts, voiceResolver(song, opts));
   let dry = dryMono;
   if (opts.sympathetic) dry = addSympathetic(dry, opts.sympathetic);
   let L = Float32Array.from(dry);
@@ -1019,6 +1044,13 @@ export function renderStereo(song: Song, opts: RenderOptions = DEFAULT_OPTS): [F
   if (opts.reverb) {
     L = applyReverb(L, opts.reverb, 0); // seed 0
     R = applyReverb(R, opts.reverb, 7); // seed 7 -> different comb lengths
+  }
+  if (opts.partEffects) {
+    for (let k = 0; k < total; k++) {
+      L[k] += partsLeft[k];
+      R[k] += partsRight[k];
+      dryMono[k] += 0.5 * (partsLeft[k] + partsRight[k]); // the level reference must hear every part
+    }
   }
   if (opts.compress) new Compressor(opts.compress).processStereo(L, R);
   const g = masterGain(dryMono, Math.max(peakOf(L), peakOf(R)));

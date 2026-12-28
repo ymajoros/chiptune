@@ -89,6 +89,20 @@ The offline renderer uses it; the live web player still plays `light`.
 | Reverb (Schroeder) | `--reverb` | `--reverb-room 0.7`, `--reverb-mix 0.3` |
 | Stereo | `--stereo` | ping-pong delay + decorrelated L/R reverb |
 
+### Effects for one instrument
+
+[`effects.ts`](../effects.ts) holds chorus, flanger, driven amplifier, echo and
+room, all computed. Each works in place on stereo blocks of any size, with fixed
+memory. Give an instrument its own chain with `partEffects` (stereo render only):
+
+```ts
+renderStereo(song, { ...DEFAULT_OPTS, gm: true, drums: true, partEffects: { "1:0": EFFECT_PRESETS.shimmeringGuitar(140) } });
+```
+
+Drums never go through them. The room is the costliest effect: when computing
+time matters, share one between instruments. The web player does not use this
+module yet. `COMBO_ORGAN` in `gm.ts` is the 1960s organ meant for `drivenOrgan`.
+
 ### Sympathetic resonance
 
 A bank of tuned feedback combs — one "string" per pitch class **in the song**,

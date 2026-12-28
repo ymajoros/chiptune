@@ -165,6 +165,9 @@ export function gmVoice(program: number): Voice {
 }
 
 /** GM instrument names, for logging. */
+/** Transistor combo organ (1960s): bright, reedy, instant attack. Use as a voice override, ideally through a driven amplifier (see effects.ts). */
+export const COMBO_ORGAN: Voice = { attack: 0.006, release: 0.05, gain: 0.8, harmonics: [{ multiple: 2, amp: 0.75 }, { multiple: 3, amp: 0.4 }, { multiple: 4, amp: 0.55 }, { multiple: 5, amp: 0.12 }, { multiple: 6, amp: 0.25 }, { multiple: 8, amp: 0.3 }] };
+
 export const GM_NAMES = [
   "Acoustic Grand", "Bright Piano", "Electric Grand", "Honky-tonk", "E.Piano 1", "E.Piano 2", "Harpsichord", "Clavi",
   "Celesta", "Glockenspiel", "Music Box", "Vibraphone", "Marimba", "Xylophone", "Tubular Bells", "Dulcimer",

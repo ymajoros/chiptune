@@ -19,6 +19,7 @@ Runs on Node's native TypeScript (22.6+): `node synth.ts`. That's it.
 |---|---|
 | [`midiParse.ts`](midiParse.ts) | Standard-MIDI-File parser → flat `Note[]` (start, dur, pitch, velocity in seconds) |
 | [`synth.ts`](synth.ts) | Music synthesiser: 5 engines, vibrato, sympathetic resonance, delay, reverb, mono/stereo |
+| [`effects.ts`](effects.ts) | Chorus, flanger, driven amplifier, echo and room for one instrument, by blocks |
 | [`voice.ts`](voice.ts) | Klatt-style formant voice: **speaks** and **sings**, French phonemes |
 | [`chorus.ts`](chorus.ts) | Both together: sings a song's melody over its own backing track |
 | `songData.ts` | A song pre-parsed and embedded (base64 float32) so it runs with no `.mid` present. Local only: gitignored, not in this repository; generate your own with `genSongData.mjs` |
