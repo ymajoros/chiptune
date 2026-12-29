@@ -1,0 +1,127 @@
+/**
+ * pluckedPartials.ts — plucked electric strings, computed partial by partial.
+ *
+ * A string loop (strings.ts) gives every partial the same story. On real basses and guitars each partial has
+ * its own level, falls in two stages, and beats slowly because the string swings in two directions. Here every
+ * partial is one oscillator whose loudness follows a small table (stringTables.ts): level, fall after 200 ms,
+ * fall after 800 ms, beating. The pick or finger is a burst of filtered noise, with its own timing per band.
+ *
+ * The tables hold measured numbers, not sound: about 26 partials for some eight pitches per instrument.
+ */
+import { STRING_TABLES } from "./stringTables.ts";
+
+export interface PitchRow {
+  pitch: number; // MIDI pitch the row was measured at
+  stiffness: number; // B: partial n sits at n·f·√(1 + B·n²)
+  level: number[]; // dB, one value per anchor in ANCHORS
+  fall200: number[]; // dB lost 200 ms after the pluck
+  fall800: number[]; // dB lost 800 ms after the pluck
+  beat: number[]; // dB of slow beating
+}
+export interface StringTable {
+  rows: PitchRow[];
+  contact: number[][]; // [band][slice] dB: the pick or finger noise, against the loudness of the note
+}
+/** Partials that have their own value; those in between are interpolated. */
+export const ANCHORS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 23, 26, 30, 35, 41, 48, 56, 66, 78];
+/** Edges (Hz) of the contact noise bands, and edges (ms) of its time slices. */
+export const CONTACT_BANDS = [60, 120, 250, 500, 1000, 2000, 3500, 6000, 10000, 16000];
+export const CONTACT_SLICES = [0, 3, 8, 20, 50, 120];
+
+export interface PluckedNote { start: number; dur: number; pitch: number; velocity: number }
+export interface PluckedOptions {
+  table: keyof typeof STRING_TABLES;
+  release?: number; // seconds for 60 dB once the hand stops the string
+  brightness?: number; // dB per octave added above 400 Hz
+  contact?: number; // dB added to the pick or finger noise
+  ring?: number; // 1 = as measured; 0.5 = falls twice as fast
+  variation?: number; // 1 = two plucks differ as on a real instrument; 0 = always the same, without beating (used to fit the tables)
+  seed?: number;
+}
+
+const TAU = 2 * Math.PI, BLOCK = 64;
+const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+/** The row for a pitch, interpolated between the two measured pitches around it. */
+export function rowAt(table: StringTable, pitch: number): PitchRow {
+  const rows = table.rows, last = rows.length - 1;
+  let i = 0; while (i < last - 1 && rows[i + 1].pitch < pitch) i++;
+  const a = rows[i], b = rows[Math.min(i + 1, last)], t = a === b ? 0 : Math.min(1, Math.max(0, (pitch - a.pitch) / (b.pitch - a.pitch)));
+  const between = (x: number[], y: number[]): number[] => x.map((v, k) => mix(v, y[k], t));
+  return { pitch, stiffness: mix(a.stiffness, b.stiffness, t), level: between(a.level, b.level), fall200: between(a.fall200, b.fall200), fall800: between(a.fall800, b.fall800), beat: between(a.beat, b.beat) };
+}
+
+/** Value of partial n in a list given at the anchors. */
+export function atPartial(list: number[], n: number): number {
+  let i = 0; while (i < ANCHORS.length - 2 && ANCHORS[i + 1] <= n) i++;
+  const t = (n - ANCHORS[i]) / (ANCHORS[i + 1] - ANCHORS[i]);
+  return mix(list[i], list[i + 1], Math.min(1, t));
+}
+
+/** Two falls added together, a fast one and a slow one, that pass through the two measured points. */
+export function twoStageFall(fall200: number, fall800: number): { fast: number; slow: number; share: number } {
+  const e200 = Math.min(-0.15, fall200), e800 = Math.min(e200 - 0.3, fall800), slow = Math.min(-0.4, (e800 - e200) / 0.6) / 8.686;
+  const share = 10 ** ((e200 - slow * 8.686 * 0.2) / 20); // what the slow part must be at the start
+  if (share >= 0.98) return { fast: slow * 1.0001, slow, share: 1 };
+  return { fast: Math.min(slow * 3, -14, Math.log(0.25 * 10 ** (e200 / 20)) / 0.2), slow, share }; // at 200 ms the fast part must be gone
+}
+
+/** Adds the notes to a new buffer of `seconds`. */
+export function playPlucked(notes: PluckedNote[], seconds: number, options: PluckedOptions, sampleRate = 44100): Float32Array {
+  const out = new Float32Array(Math.floor(seconds * sampleRate)), table = STRING_TABLES[options.table];
+  let state = 977 + 31 * (options.seed ?? 1);
+  const random = (): number => (state = (Math.imul(state, 1664525) + 1013904223) | 0) / 2147483648;
+  for (const note of notes) pluck(out, note, table, options, random, sampleRate);
+  return out;
+}
+
+function pluck(out: Float32Array, note: PluckedNote, table: StringTable, options: PluckedOptions, random: () => number, sampleRate: number): void {
+  const row = rowAt(table, note.pitch), frequency = 440 * 2 ** ((note.pitch - 69) / 12), from = Math.round(note.start * sampleRate);
+  const held = Math.round(note.dur * sampleRate), release = options.release ?? 0.11, end = Math.min(out.length, from + held + Math.round(1.2 * release * sampleRate));
+  if (from >= out.length || end <= from) return;
+  const force = note.velocity / 100, loud = force ** 1.4 * 0.2, ring = options.ring ?? 1, variation = options.variation ?? 1, detune = 1 + 0.0009 * variation * random();
+  const highest = Math.min(9500, 0.42 * sampleRate), length = end - from;
+  const count = Math.min(ANCHORS[ANCHORS.length - 1], 200);
+  for (let n = 1; n <= count; n++) {
+    const f = n * frequency * detune * Math.sqrt(1 + row.stiffness * n * n); if (f > highest) break;
+    const octaves = Math.max(0, Math.log2(f / 400));
+    // a stronger pluck is brighter; two plucks are never quite the same up high
+    const level = atPartial(row.level, n) + octaves * ((options.brightness ?? 0) + 5 * (force - 1)) + random() * variation * Math.min(2.5, 0.3 * n);
+    if (level < -75) continue;
+    const { fast, slow, share } = twoStageFall(atPartial(row.fall200, n) / ring, atPartial(row.fall800, n) / ring);
+    const beatDepth = variation * Math.min(0.6, atPartial(row.beat, n) / 6), beatSpeed = TAU * (0.5 + 1.1 * (random() + 1) + 0.03 * n), beatPhase = Math.PI * random();
+    const w = (TAU * f) / sampleRate, cosine = Math.cos(w), sine = Math.sin(w), peak = loud * 10 ** (level / 20);
+    // sign of the partial where the string is picked and where the pickup listens
+    let re = Math.sin(n * 0.53) * Math.sin(n * 0.71) < 0 ? -1 : 1, im = 0;
+    const damp = -6.91 / (release * (0.45 + 0.55 / (1 + octaves))); // the hand stops high partials first
+    const rise = 0.0006 + 0.35 / f; // each partial takes about a third of its period to exist
+    let gain = 0;
+    for (let k = 0; k < length; k += BLOCK) {
+      const stop = Math.min(length, k + BLOCK), t = stop / sampleRate, late = Math.max(0, stop - held) / sampleRate;
+      let next = peak * ((1 - share) * Math.exp(fast * t) + share * Math.exp(slow * t)) * (1 + beatDepth * Math.cos(beatSpeed * t + beatPhase)) / (1 + beatDepth * Math.cos(beatPhase));
+      next *= 1 - Math.exp(-t / rise); if (late > 0) next *= Math.exp(damp * late);
+      const step = (next - gain) / BLOCK;
+      for (let i = from + k, last = from + stop; i < last; i++) { gain += step; out[i] += gain * im; const r = re * cosine - im * sine; im = im * cosine + re * sine; re = r; }
+      gain = next; if (k > 4096 && next < 2e-6) break;
+    }
+  }
+  contactNoise(out, from, table.contact, loud * 0.5 * 10 ** ((options.contact ?? 0) / 20) * force ** 0.6, random, sampleRate);
+}
+
+/** The pick or finger on the string: noise cut in bands, each with its own timing. */
+function contactNoise(out: Float32Array, from: number, contact: number[][], loud: number, random: () => number, sampleRate: number): void {
+  const length = Math.min(out.length - from, Math.round(0.14 * sampleRate));
+  contact.forEach((slices, band) => {
+    if (Math.max(...slices) < -58) return;
+    const low = CONTACT_BANDS[band], high = CONTACT_BANDS[band + 1], center = Math.sqrt(low * high), w = (TAU * center) / sampleRate, q = center / (high - low);
+    const alpha = Math.sin(w) / (2 * q), b = alpha / (1 + alpha), a1 = (-2 * Math.cos(w)) / (1 + alpha), a2 = (1 - alpha) / (1 + alpha);
+    const norm = Math.sqrt(3) / Math.sqrt((Math.PI * (high - low)) / sampleRate); // brings the filtered noise back to a level of 1
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0, z1 = 0, z2 = 0, gain = 0, slice = 0;
+    for (let k = 0; k < length; k++) {
+      const ms = (1000 * k) / sampleRate; while (slice < slices.length && ms >= CONTACT_SLICES[slice + 1]) slice++;
+      const target = slice < slices.length ? 10 ** (slices[slice] / 20) : 0; gain += (target - gain) * (slice < 2 ? 0.02 : 0.004);
+      const x = random(), y = b * (x - x2) - a1 * y1 - a2 * y2; x2 = x1; x1 = x; const z = b * (y - y2) - a1 * z1 - a2 * z2; y2 = y1; y1 = y; z2 = z1; z1 = z; // twice, so that a band stays in its place
+      out[from + k] += loud * norm * gain * z;
+    }
+  });
+}
