@@ -96,6 +96,9 @@ for end-user instructions.
 Code is **MIT** licensed — see [`LICENSE`](LICENSE). (Prefer a different licence
 for your own fork? Swap that file.)
 
+The rock drum kit's numbers (`rockKitTables.ts`) were measured on *Naked Drums* by Wilkinson Audio,
+licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): keep this credit when you reuse them.
+
 The repository contains no third-party song data. `songData.ts` and
 `songLyrics.ts`, which the singing tools (`chorus.ts`, `karSing.ts`) read, are
 local files, gitignored, generated with `genSongData.mjs` / `genLyrics.ts` from

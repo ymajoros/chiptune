@@ -6,10 +6,14 @@
 import { SAMPLE_RATE, bipolar, clamp, decibels, perceivedLevel, samplesIn, uniform, withSeed } from "./drumModes.ts";
 import { strikeTable, type DrumTable, type Tuning } from "./acousticDrums.ts";
 import * as tables from "./drumTables.ts";
+import * as rock from "./rockKitTables.ts";
+import { strikeMeasured, type StruckTable } from "./struckPartials.ts";
 import { strikeDrum } from "./drums.ts";
 
 export interface DrumHit { start: number; pitch: number; velocity: number }
 export interface DrummerSettings {
+  /** "rock": a big kit measured strike by strike (struckPartials.ts). Without it, the softer kit of acousticDrums.ts. */
+  kit?: "rock";
   kick?: Tuning & { model?: "damped" | "open" };
   snare?: Tuning & { model?: "deep" | "tight" };
   hats?: Tuning & { /** 0 held tight, 1 barely touching. */ looseness?: number };
@@ -27,6 +31,30 @@ const TOMS: Record<number, [table: DrumTable, pitch: number]> = {
   41: [tables.tomLow, 1], 43: [tables.tomLow, 1.18], 45: [tables.tomLow, 1.42],
   47: [tables.tomHigh, 1.08], 48: [tables.tomHigh, 1.28], 50: [tables.tomHigh, 1.5],
 };
+
+/** The rock kit's toms, against its measured 10-, 13- and 16-inch ones. */
+const ROCK_TOMS: Record<number, [table: StruckTable, pitch: number]> = {
+  41: [rock.tomLow, 1], 43: [rock.tomLow, 1.2], 45: [rock.tomMiddle, 0.88],
+  47: [rock.tomMiddle, 1.02], 48: [rock.tomHigh, 0.86], 50: [rock.tomHigh, 1],
+};
+
+/** A strike on the rock kit, or nothing when the kit has no such drum. */
+function strikeRock(pitch: number, force: number, settings: DrummerSettings): { samples: Float32Array; level: number } | undefined {
+  switch (pitch) {
+    case 35: case 36: return { samples: strikeMeasured(rock.kick, force, settings.kick), level: -22.9 };
+    case 37: return { samples: strikeMeasured(rock.sideStick, force, settings.snare), level: -26 };
+    case 38: case 40: return { samples: strikeMeasured(settings.snare?.model === "tight" ? rock.snareTight : rock.snareDeep, force, settings.snare), level: -22 };
+    case 42: case 44: {
+      const loose = uniform() < (settings.hats?.looseness ?? 0.2) * (0.5 + 0.6 * force);
+      return { samples: strikeMeasured(loose ? rock.hatHalf : pitch === 44 || force < 0.45 ? rock.hatTight : rock.hatClosed, force, settings.hats), level: loose ? -35 : -36 };
+    }
+    case 46: return { samples: strikeMeasured(rock.hatOpen, force, settings.hats), level: -32.5 };
+    case 49: case 57: return { samples: strikeMeasured(rock.crash, force, settings.cymbals), level: -22.3 };
+    case 51: case 59: return { samples: strikeMeasured(rock.ride, force, settings.cymbals), level: -30.4 };
+  }
+  const tom = ROCK_TOMS[pitch];
+  return tom && { samples: strikeMeasured(tom[0], force, { ...settings.toms, pitch: tom[1] * (settings.toms?.pitch ?? 1) }), level: -17.5 };
+}
 
 function clapping(force: number, hands: number): Float32Array {
   const output = new Float32Array(samplesIn(tables.clap.seconds + 0.03));
@@ -78,6 +106,8 @@ function snapping(force: number, people: number): Float32Array {
 
 function strike({ pitch, velocity }: DrumHit, settings: DrummerSettings): { samples: Float32Array; level: number } {
   const force = clamp(velocity / 127, 0.05, 1);
+  const struck = settings.kit === "rock" ? strikeRock(pitch, force, settings) : undefined;
+  if (struck) return struck;
   switch (pitch) {
     case 35: case 36:
       return { samples: strikeTable(settings.kick?.model === "open" ? tables.kickOpen : tables.kickDamped, force, settings.kick), level: -22.9 };

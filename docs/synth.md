@@ -165,8 +165,18 @@ is a list of modes, each with its own frequency, level and decay:
   Torin, Hamilton and Bilbao's simulation (DAFx 2014).
 - `drumTables.ts` holds its numbers (levels and durations, no sound), fitted on CC0
   recordings: Virtuosity Drums, Big Rusty Drums, VCSL claps.
+- `struckPartials.ts` (`strikeMeasured`) is the third model, for a big rock kit: 44 to 200
+  modes per drum, each with its own pitch, level, fall and phase, and noise that follows
+  the real strike from its first half millisecond. The phases matter: added up, the modes
+  give the first push of the stick. Hard strikes come within 1.1 to 3.1 dB of the real
+  ones (band by band, moment by moment), where two real strikes differ by 0.6 to 1.5 dB.
+  Soft ones are only a colour change: 2.4 to 8 dB. Nothing is clipped and there is no room.
+- `rockKitTables.ts` holds its numbers (no sound), read on strikes of *Naked Drums* by
+  Wilkinson Audio, [CC BY 4.0](https://github.com/sfzinstruments/WilkinsonAudio.NakedDrums).
+  Ask for it with `playDrums(hits, seconds, { kit: "rock" })`.
 - `drummer.ts` (`playDrums`) plays a whole part offline with these drums and never
-  reuses a strike: 8 to 18 ms per strike on a busy PC, about 50 for a crash or a ride.
+  reuses a strike: 8 to 18 ms per strike on a busy PC, about 50 for a crash or a ride
+  (rock kit: 3 to 7 ms, 7 to 54 for the hats and cymbals).
   Live playback still uses `drums.ts`. `fingers: n` turns the clap (39) into finger snaps:
   one resonance near 2.1 kHz that loses 20 dB in about 5 ms, measured on 16 CC0 snaps.
 - `drums.ts` maps GM notes to instruments and levels, keeps finished strikes for
