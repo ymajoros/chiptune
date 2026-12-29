@@ -221,6 +221,15 @@ the picked bass of `strings.ts`), guitar 2.2 dB (6.1 for its clean electric). Co
 desktop: about 8 ms per second of plucked note, 14 for a section of seven, 5 for a soloist.
 Offline only.
 
+`shapedPartials.ts` (`playShaped`) goes one step further: the table gives each partial its own level at
+eleven instants after the attack and four after the release, so the timbre changes during the note as on
+the real instrument. A `gesture` bends one note, and `shimmer` makes a held sound beat slowly: a real
+organ or string machine moves by about 4 dB, and a still one sounds dead. No table is included.
+
+To fit such a table, compare with the recording partial by partial and instant by instant, not on the
+average spectrum. Two traps: the floor of the measure must not become sound (dozens of partials at
+-55 dB add up to a loud hiss), and the late treble of a plucked note is usually the attack of its neighbour.
+
 ## Notes
 
 - 44.1 kHz, mono unless `--stereo`. Always writes `chiptune.wav`.
