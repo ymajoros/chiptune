@@ -81,3 +81,9 @@ test("the pick is as soft as the note: a quiet swell quiets the tick too", () =>
   const plain = playPlucked(note(45), 1.3, { table: "pickedBass" }), soft = playPlucked([{ ...note(45)[0], swell: [[0, -20]] }], 1.3, { table: "pickedBass" });
   for (let i = 4410; i < 4850; i++) assert.ok(Math.abs(soft[i] * 10 - plain[i]) < 1e-3);
 });
+
+test("one pluck can colour a single partial without touching the others", () => {
+  const plain = playPlucked(note(45), 1.3, { table: "pickedBass", variation: 0 }), coloured = playPlucked([{ ...note(45)[0], colour: [[], [], [[0.2, 0], [0.4, 12]]] }], 1.3, { table: "pickedBass", variation: 0 });
+  const change = (from: number, partial: number): number => levelOf(coloured, from, 4096, partial * 110) - levelOf(plain, from, 4096, partial * 110);
+  assert.ok(Math.abs(change(6000, 3)) < 1); assert.ok(Math.abs(change(28000, 3) - 12) < 1); assert.ok(Math.abs(change(28000, 2)) < 0.5);
+});

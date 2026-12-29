@@ -212,7 +212,9 @@ vibrato, entry and seat, in stereo. `stringTables.ts` and `sustainTables.ts` hol
 fitted on CC0 recordings (Karoryfer Samples, Versilian VSCO 2 CE and VCSL); no sound is stored.
 
 A plucked note can carry a `glide` (the finger slides without a new pluck) and a `swell` (loudness
-that follows the hand), both as points in time. The `attack` option is the time the string takes to
+that follows the hand), both as points in time. `colour` does the same for each partial of one pluck: on a
+record, partials 3 to 6 rise and fall by 7 to 10 dB from one pluck to the next, and a guitar without it
+sounds like a machine even when every note has the right strength. The `attack` option is the time the string takes to
 speak. It is 4 ms by default, with the pick 10 dB softer than measured (`contact: -10`): at 0 a loud, dark
 bass starts on a step that is heard as a click.
 

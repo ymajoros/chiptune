@@ -34,6 +34,11 @@ export interface PluckedNote {
   glide?: [number, number][];
   /** The loudness follows the hand: [seconds after the start, dB], in order, on top of the natural fall. */
   swell?: [number, number][];
+  /**
+   * How this one pluck colours its partials over time: for partial 1, 2, 3 and so on, [seconds after the start, dB]
+   * on top of the table. Two plucks of a real string never have the same colour.
+   */
+  colour?: [number, number][][];
 }
 export interface PluckedOptions {
   table: keyof typeof STRING_TABLES;
@@ -114,16 +119,17 @@ function pluck(out: Float32Array, note: PluckedNote, table: StringTable, options
     let re = Math.sin(n * 0.53) * Math.sin(n * 0.71) < 0 ? -1 : 1, im = 0;
     const damp = -6.91 / (release * (0.45 + 0.55 / (1 + octaves))); // the hand stops high partials first
     const rise = 0.0002 + 0.2 / f; // the string leaves the pick at once: every partial starts within a fraction of its period
+    const own = note.colour?.[n - 1];
     let gain = 0;
     for (let k = 0; k < length; k += BLOCK) {
       const stop = Math.min(length, k + BLOCK), t = stop / sampleRate, late = Math.max(0, stop - held) / sampleRate;
       let next = peak * ((1 - share) * Math.exp(fast * t) + share * Math.exp(slow * t)) * (1 + beatDepth * Math.cos(beatSpeed * t + beatPhase)) / (1 + beatDepth * Math.cos(beatPhase));
       next *= 1 - Math.exp(-t / rise); if (attack > 0 && t < attack) next *= 0.5 - 0.5 * Math.cos((Math.PI * t) / attack); if (late > 0) next *= Math.exp(damp * late);
-      if (swells) next *= swells[k / BLOCK];
+      if (swells) next *= swells[k / BLOCK]; if (own?.length) next *= 10 ** (follow(own, middle(k / BLOCK)) / 20);
       if (bends && bends[k / BLOCK] !== bend) { bend = bends[k / BLOCK]; const turned = Math.min(w * bend, 3); cosine = Math.cos(turned); sine = Math.sin(turned); }
       const step = (next - gain) / BLOCK;
       for (let i = from + k, last = from + stop; i < last; i++) { gain += step; out[i] += gain * im; const r = re * cosine - im * sine; im = im * cosine + re * sine; re = r; }
-      gain = next; if (k > 2048 && next < 2e-5 && !swells) break; // 80 dB under the note
+      gain = next; if (k > 2048 && next < 2e-5 && !swells && !own?.length) break; // 80 dB under the note
     }
   }
   contactClick(out, from, table.contact, loud * (swells?.[0] ?? 1) * 0.5 * 10 ** ((options.contact ?? -10) / 20) * force ** 1.1, random, sampleRate);
