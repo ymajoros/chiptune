@@ -4,7 +4,7 @@
  * A string loop (strings.ts) gives every partial the same story. On real basses and guitars each partial has
  * its own level, falls in two stages, and beats slowly because the string swings in two directions. Here every
  * partial is one oscillator whose loudness follows a small table (stringTables.ts): level, fall after 200 ms,
- * fall after 800 ms, beating. The pick or finger is a burst of filtered noise, with its own timing per band.
+ * fall after 800 ms, beating. The pick or finger is one short push heard through a few bands.
  *
  * The tables hold measured numbers, not sound: about 26 partials for some eight pitches per instrument.
  */
@@ -20,7 +20,7 @@ export interface PitchRow {
 }
 export interface StringTable {
   rows: PitchRow[];
-  contact: number[][]; // [band][slice] dB: the pick or finger noise, against the loudness of the note
+  contact: number[][]; // [band][slice] dB: the pick or finger tick, against the loudness of the note
 }
 /** Partials that have their own value; those in between are interpolated. */
 export const ANCHORS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 23, 26, 30, 35, 41, 48, 56, 66, 78];
@@ -94,7 +94,7 @@ function pluck(out: Float32Array, note: PluckedNote, table: StringTable, options
     // sign of the partial where the string is picked and where the pickup listens
     let re = Math.sin(n * 0.53) * Math.sin(n * 0.71) < 0 ? -1 : 1, im = 0;
     const damp = -6.91 / (release * (0.45 + 0.55 / (1 + octaves))); // the hand stops high partials first
-    const rise = 0.0006 + 0.35 / f; // each partial takes about a third of its period to exist
+    const rise = 0.0002 + 0.2 / f; // the string leaves the pick at once: every partial starts within a fraction of its period
     let gain = 0;
     for (let k = 0; k < length; k += BLOCK) {
       const stop = Math.min(length, k + BLOCK), t = stop / sampleRate, late = Math.max(0, stop - held) / sampleRate;
@@ -105,23 +105,30 @@ function pluck(out: Float32Array, note: PluckedNote, table: StringTable, options
       gain = next; if (k > 4096 && next < 2e-6) break;
     }
   }
-  contactNoise(out, from, table.contact, loud * 0.5 * 10 ** ((options.contact ?? 0) / 20) * force ** 0.6, random, sampleRate);
+  contactClick(out, from, table.contact, loud * 0.5 * 10 ** ((options.contact ?? 0) / 20) * force ** 1.1, random, sampleRate);
 }
 
-/** The pick or finger on the string: noise cut in bands, each with its own timing. */
-function contactNoise(out: Float32Array, from: number, contact: number[][], loud: number, random: () => number, sampleRate: number): void {
-  const length = Math.min(out.length - from, Math.round(0.14 * sampleRate));
+/**
+ * The pick or finger leaving the string: one push, not a burst of noise. All bands answer the same push together, so
+ * the ear hears a tick that belongs to the note; noise spread over some tens of milliseconds sounds like a small snare drum.
+ * The second and third slices are weaker pushes (the pick scraping off), never a tail.
+ */
+function contactClick(out: Float32Array, from: number, contact: number[][], loud: number, random: () => number, sampleRate: number): void {
+  const length = Math.min(out.length - from, Math.round(0.03 * sampleRate));
+  const pushes = [0, 1, 2].map((slice) => ({
+    at: Math.round(((slice ? CONTACT_SLICES[slice] + 1 + 1.5 * (random() + 1) : 0) * sampleRate) / 1000), sign: slice && random() < 0 ? -1 : 1,
+    size: Math.sqrt(((CONTACT_SLICES[slice + 1] - CONTACT_SLICES[slice]) * sampleRate) / 1000 / 3),
+  }));
   contact.forEach((slices, band) => {
-    if (Math.max(...slices) < -58) return;
+    if (Math.max(...slices.slice(0, 3)) < -58) return;
     const low = CONTACT_BANDS[band], high = CONTACT_BANDS[band + 1], center = Math.sqrt(low * high), w = (TAU * center) / sampleRate, q = center / (high - low);
     const alpha = Math.sin(w) / (2 * q), b = alpha / (1 + alpha), a1 = (-2 * Math.cos(w)) / (1 + alpha), a2 = (1 - alpha) / (1 + alpha);
-    const norm = Math.sqrt(3) / Math.sqrt((Math.PI * (high - low)) / sampleRate); // brings the filtered noise back to a level of 1
-    let x1 = 0, x2 = 0, y1 = 0, y2 = 0, z1 = 0, z2 = 0, gain = 0, slice = 0;
+    const norm = Math.sqrt(3) / Math.sqrt((Math.PI * (high - low)) / sampleRate); // brings the filtered push back to the level of the table
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0, z1 = 0, z2 = 0;
     for (let k = 0; k < length; k++) {
-      const ms = (1000 * k) / sampleRate; while (slice < slices.length && ms >= CONTACT_SLICES[slice + 1]) slice++;
-      const target = slice < slices.length ? 10 ** (slices[slice] / 20) : 0; gain += (target - gain) * (slice < 2 ? 0.02 : 0.004);
-      const x = random(), y = b * (x - x2) - a1 * y1 - a2 * y2; x2 = x1; x1 = x; const z = b * (y - y2) - a1 * z1 - a2 * z2; y2 = y1; y1 = y; z2 = z1; z1 = z; // twice, so that a band stays in its place
-      out[from + k] += loud * norm * gain * z;
+      let x = 0; for (let slice = 0; slice < 3; slice++) if (pushes[slice].at === k && slices[slice] > -70) x += pushes[slice].sign * pushes[slice].size * 10 ** (slices[slice] / 20);
+      const y = b * (x - x2) - a1 * y1 - a2 * y2; x2 = x1; x1 = x; const z = b * (y - y2) - a1 * z1 - a2 * z2; y2 = y1; y1 = y; z2 = z1; z1 = z; // twice, so that a band stays in its place
+      out[from + k] += loud * norm * z * Math.min(1, (length - k) / 400);
     }
   });
 }

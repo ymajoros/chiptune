@@ -193,7 +193,8 @@ compared with a CC0 Unitra B-11 (Caveman Cosmonaut). `scannerChorus` and
 
 `pluckedPartials.ts` (`playPlucked`) computes electric basses, a clean guitar and pizzicato one
 partial at a time: each has its own level, a two-stage fall and slow beating, and the pick or
-finger is noise with its own timing per band. `sustainedPartials.ts` (`playSustained`) does the
+finger is one short push heard through a few bands. It must stay a tick: noise lasting some tens
+of milliseconds after each note sounds like a small snare drum. `sustainedPartials.ts` (`playSustained`) does the
 same for a bowed section, trumpet, trombone and saxophone; every player has its own pitch,
 vibrato, entry and seat, in stereo. `stringTables.ts` and `sustainTables.ts` hold the numbers,
 fitted on CC0 recordings (Karoryfer Samples, Versilian VSCO 2 CE and VCSL); no sound is stored.

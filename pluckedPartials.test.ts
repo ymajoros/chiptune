@@ -44,3 +44,13 @@ test("a stopped string falls silent without a step, and two plucks differ", () =
   let same = 0, all = 0; for (let i = 0; i < 20000; i++) { const a = twice[4410 + i], b = twice[48510 + i]; same += (a - b) ** 2; all += a * a; }
   assert.ok(same > 0.001 * all);
 });
+
+test("the pick is a tick, not a small snare drum: no noise is left between the partials after 10 ms", () => {
+  for (const table of Object.keys(STRING_TABLES)) {
+    const pitch = 64, frequency = 440 * 2 ** ((pitch - 69) / 12), { stiffness } = rowAt(STRING_TABLES[table], pitch);
+    const sound = playPlucked(note(pitch), 1.3, { table, variation: 0 }), from = 4410 + 441;
+    const at = (n: number): number => levelOf(sound, from, 1764, n * frequency * Math.sqrt(1 + stiffness * n * n));
+    let between = 0, on = 0; for (let n = 3; n <= 12; n++) { on += 10 ** (at(n) / 10); between += 10 ** (at(n + 0.5) / 10); }
+    assert.ok(10 * Math.log10(on / between) > 15, `${table}: ${10 * Math.log10(on / between)} dB`);
+  }
+});
