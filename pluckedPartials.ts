@@ -39,8 +39,8 @@ export interface PluckedOptions {
   table: keyof typeof STRING_TABLES;
   release?: number; // seconds for 60 dB once the hand stops the string
   brightness?: number; // dB per octave added above 400 Hz
-  contact?: number; // dB added to the pick or finger noise
-  attack?: number; // seconds the string takes to speak: 0 for a hard pick (default), 0.003 to 0.01 for a finger or a recorded bass
+  contact?: number; // dB added to the pick or finger noise; -10 by default, 0 for the full tick of the measured string
+  attack?: number; // seconds the string takes to speak: 0.004 by default, 0 for a hard pick (its first sample is a step), up to 0.01 for a finger
   ring?: number; // 1 = as measured; 0.5 = falls twice as fast
   variation?: number; // 1 = two plucks differ as on a real instrument; 0 = always the same, without beating (used to fit the tables)
   highest?: number; // Hz: partials above are left out, to save time in a game (9500)
@@ -97,7 +97,7 @@ function pluck(out: Float32Array, note: PluckedNote, table: StringTable, options
   const force = note.velocity / 100, loud = force ** 1.4 * 0.2, ring = options.ring ?? 1, variation = options.variation ?? 1, detune = 1 + 0.0009 * variation * random();
   const highest = Math.min(options.highest ?? 9500, 0.42 * sampleRate), length = end - from;
   const count = Math.min(ANCHORS[ANCHORS.length - 1], 200), blocks = Math.ceil(length / BLOCK), middle = (k: number): number => ((k + 0.5) * BLOCK) / sampleRate;
-  const attack = options.attack ?? 0;
+  const attack = options.attack ?? 0.004;
   const { glide, swell } = note, bends = glide?.length ? Float64Array.from({ length: blocks }, (_, k) => 2 ** (follow(glide, middle(k)) / 12)) : undefined;
   const swells = swell?.length ? Float64Array.from({ length: blocks }, (_, k) => 10 ** (follow(swell, middle(k)) / 20)) : undefined;
   for (let n = 1; n <= count; n++) {
@@ -126,7 +126,7 @@ function pluck(out: Float32Array, note: PluckedNote, table: StringTable, options
       gain = next; if (k > 2048 && next < 2e-5 && !swells) break; // 80 dB under the note
     }
   }
-  contactClick(out, from, table.contact, loud * (swells?.[0] ?? 1) * 0.5 * 10 ** ((options.contact ?? 0) / 20) * force ** 1.1, random, sampleRate);
+  contactClick(out, from, table.contact, loud * (swells?.[0] ?? 1) * 0.5 * 10 ** ((options.contact ?? -10) / 20) * force ** 1.1, random, sampleRate);
 }
 
 /**

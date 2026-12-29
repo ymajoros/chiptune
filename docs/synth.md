@@ -179,8 +179,8 @@ is a list of modes, each with its own frequency, level and decay:
   (rock kit: 3 to 7 ms, 7 to 54 for the hats and cymbals).
   Live playback still uses `drums.ts`. `fingers: n` turns the clap (39) into finger snaps:
   one resonance near 2.1 kHz that loses 20 dB in about 5 ms, measured on 16 CC0 snaps.
-  `own` replaces single drums by measured tables of your own. A table may give a `rise` (seconds):
-  2 to 3 ms are enough when the first sample of a strike is a step.
+  `own` replaces single drums by measured tables of your own. A table may give a `rise` (seconds,
+  0.0015 by default), so that the first sample of a strike is never a step.
 - `drums.ts` maps GM notes to instruments and levels, keeps finished strikes for
   reuse (three per drum and per range of velocity), and lets any hi-hat silence
   the open one.
@@ -213,8 +213,8 @@ fitted on CC0 recordings (Karoryfer Samples, Versilian VSCO 2 CE and VCSL); no s
 
 A plucked note can carry a `glide` (the finger slides without a new pluck) and a `swell` (loudness
 that follows the hand), both as points in time. The `attack` option is the time the string takes to
-speak. Without it a loud, dark bass starts on a step that is heard as a click: 6 ms and `contact: -14`
-remove it and leave the note unchanged.
+speak. It is 4 ms by default, with the pick 10 dB softer than measured (`contact: -10`): at 0 a loud, dark
+bass starts on a step that is heard as a click.
 
 Median error of a partial's level against real notes the fit never saw: bass 3.8 dB (7.8 for
 the picked bass of `strings.ts`), guitar 2.2 dB (6.1 for its clean electric). Cost on a busy

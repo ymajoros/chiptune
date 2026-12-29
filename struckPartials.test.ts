@@ -39,7 +39,7 @@ test("the drummer plays the rock kit when asked, at the levels of the other kit"
 });
 
 test("a strike with a rise starts from silence and is unchanged afterwards", () => {
-  const plain = withSeed(3, () => strikeMeasured(rock[names[0]], 0.9)), risen = withSeed(3, () => strikeMeasured({ ...rock[names[0]], rise: 0.002 }, 0.9));
+  const plain = withSeed(3, () => strikeMeasured({ ...rock[names[0]], rise: 0 }, 0.9)), risen = withSeed(3, () => strikeMeasured({ ...rock[names[0]], rise: 0.002 }, 0.9));
   assert.equal(risen[0], 0);
   for (let k = Math.ceil(0.002 * SAMPLE_RATE); k < risen.length; k += 50) assert.equal(risen[k], plain[k]);
 });

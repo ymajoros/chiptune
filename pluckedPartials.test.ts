@@ -64,7 +64,7 @@ const corner = (sound: Float32Array, from: number, to: number): number => {
 };
 
 test("a soft attack takes the click away from the start of a note and leaves the note itself alone", () => {
-  const hard = playPlucked(note(33), 1.3, { table: "pickedBass" }), soft = playPlucked(note(33), 1.3, { table: "pickedBass", attack: 0.006, contact: -14 });
+  const hard = playPlucked(note(33), 1.3, { table: "pickedBass", attack: 0, contact: 0 }), soft = playPlucked(note(33), 1.3, { table: "pickedBass" });
   assert.ok(corner(soft, 4400, 4500) < 0.5 * corner(hard, 4400, 4500));
   assert.ok(Math.abs(levelOf(soft, 12000, 8192, 55) - levelOf(hard, 12000, 8192, 55)) < 0.5);
 });
