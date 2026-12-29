@@ -37,3 +37,9 @@ test("the drummer plays the rock kit when asked, at the levels of the other kit"
   assert.notDeepEqual(soft, loud);
   hits.forEach((hit) => { const from = Math.round(hit.start * SAMPLE_RATE), to = from + Math.round(0.45 * SAMPLE_RATE); const gap = 10 * Math.log10(energyOf(loud, from, to) / energyOf(soft, from, to)); assert.ok(Math.abs(gap) < 9, `${hit.pitch}: ${gap} dB`); });
 });
+
+test("a strike with a rise starts from silence and is unchanged afterwards", () => {
+  const plain = withSeed(3, () => strikeMeasured(rock[names[0]], 0.9)), risen = withSeed(3, () => strikeMeasured({ ...rock[names[0]], rise: 0.002 }, 0.9));
+  assert.equal(risen[0], 0);
+  for (let k = Math.ceil(0.002 * SAMPLE_RATE); k < risen.length; k += 50) assert.equal(risen[k], plain[k]);
+});

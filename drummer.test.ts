@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { playDrums } from "./drummer.ts";
 import { samplesIn } from "./drumModes.ts";
+import * as rock from "./rockKitTables.ts";
 
 const likeness = (left: Float32Array, right: Float32Array): number => {
   let product = 0, energyLeft = 0, energyRight = 0;
@@ -61,4 +62,10 @@ test("snapping fingers ring once near 2 kHz and are gone in milliseconds", () =>
     return Math.hypot(cosine, sine);
   };
   assert.ok(at(2100) > 3 * at(900) && at(2100) > 2 * at(6000));
+});
+
+test("a drum of one's own replaces that of the kit, and only that one", () => {
+  const hit = (pitch: number) => [{ start: 0.05, pitch, velocity: 100 }], mine = { own: { 36: Object.values(rock)[0] } };
+  assert.ok(Math.abs(likeness(playDrums(hit(36), 1, mine), playDrums(hit(36), 1, {}))) < 0.9);
+  assert.deepEqual(playDrums(hit(38), 1, mine), playDrums(hit(38), 1, {}));
 });

@@ -54,3 +54,25 @@ test("the pick is a tick, not a small snare drum: between 10 and 150 ms the soun
     const flatness = Math.exp(logarithms / count) / (sum / count); assert.ok(flatness < 0.03, `pitch ${pitch}: flatness ${flatness}`);
   }
 });
+
+/** Sharpest corner of the wave between two samples, against the peak of the sound. */
+const corner = (sound: Float32Array, from: number, to: number): number => {
+  let peak = 0, sharp = 0;
+  for (const value of sound) peak = Math.max(peak, Math.abs(value));
+  for (let i = from; i < to; i++) sharp = Math.max(sharp, Math.abs(sound[i] - 2 * sound[i - 1] + sound[i - 2]));
+  return sharp / peak;
+};
+
+test("a soft attack takes the click away from the start of a note and leaves the note itself alone", () => {
+  const hard = playPlucked(note(33), 1.3, { table: "pickedBass" }), soft = playPlucked(note(33), 1.3, { table: "pickedBass", attack: 0.006, contact: -14 });
+  assert.ok(corner(soft, 4400, 4500) < 0.5 * corner(hard, 4400, 4500));
+  assert.ok(Math.abs(levelOf(soft, 12000, 8192, 55) - levelOf(hard, 12000, 8192, 55)) < 0.5);
+});
+
+test("a note slides to another pitch and follows the hand in loudness", () => {
+  const slid = playPlucked([{ ...note(45)[0], glide: [[0.1, 0], [0.2, 3]], swell: [[0.4, 0], [0.5, -12]] }], 1.3, { table: "pickedBass" }), plain = playPlucked(note(48), 1.3, { table: "pickedBass" });
+  const low = 110, high = 110 * 2 ** (3 / 12), at = Math.round(0.35 * RATE);
+  assert.ok(levelOf(slid, at, 8192, high) > levelOf(slid, at, 8192, low) + 20);
+  const fallen = (sound: Float32Array): number => levelOf(sound, Math.round(0.65 * RATE), 8192, high) - levelOf(sound, Math.round(0.3 * RATE), 8192, high);
+  assert.ok(Math.abs(fallen(slid) - fallen(plain) + 12) < 3, `${fallen(slid)} ${fallen(plain)}`);
+});

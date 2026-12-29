@@ -13,6 +13,7 @@ export interface StruckTable {
   modes: number[]; // flat: frequency (Hz), level (dB), time constant (s), phase (turns), again for each mode
   noise: number[][]; // [band][moment] dB
   soft: number[]; // [band] dB gained or lost when struck at half force
+  rise?: number; // seconds the strike takes to come up; without it the first sample can be a step, heard as a click
 }
 export interface StrikeTuning { pitch?: number; damping?: number; brightness?: number }
 /** Edges of the noise bands (Hz) and moments (ms) where their level is given. */
@@ -68,6 +69,7 @@ export function strikeMeasured(table: StruckTable, force: number, { pitch = 1, d
       if (next === 0 && k > times[times.length - 2]) break;
     }
   });
+  const rise = Math.min(length, samplesIn(table.rise ?? 0)); for (let k = 0; k < rise; k++) output[k] *= 0.5 - 0.5 * Math.cos((Math.PI * k) / rise);
   const fade = Math.min(length, samplesIn(Math.max(0.01, 0.15 * table.seconds))); for (let k = 0; k < fade; k++) output[length - 1 - k] *= k / fade;
   return output;
 }

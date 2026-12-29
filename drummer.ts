@@ -19,6 +19,8 @@ export interface DrummerSettings {
   hats?: Tuning & { /** 0 held tight, 1 barely touching. */ looseness?: number };
   cymbals?: Tuning;
   toms?: Tuning;
+  /** Measured drums of one's own, by MIDI pitch; they replace those of the kit. */
+  own?: Record<number, StruckTable>;
   /** Pairs of hands in a clap. */
   hands?: number;
   /** People snapping their fingers: when set, it replaces the clap. */
@@ -106,6 +108,8 @@ function snapping(force: number, people: number): Float32Array {
 
 function strike({ pitch, velocity }: DrumHit, settings: DrummerSettings): { samples: Float32Array; level: number } {
   const force = clamp(velocity / 127, 0.05, 1);
+  const own = settings.own?.[pitch];
+  if (own) return { samples: strikeMeasured(own, force), level: -24 };
   const struck = settings.kit === "rock" ? strikeRock(pitch, force, settings) : undefined;
   if (struck) return struck;
   switch (pitch) {

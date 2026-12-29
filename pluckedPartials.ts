@@ -28,12 +28,19 @@ export const ANCHORS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 2
 export const CONTACT_BANDS = [60, 120, 250, 500, 1000, 2000, 3500, 6000, 10000, 16000];
 export const CONTACT_SLICES = [0, 3, 8, 20, 50, 120];
 
-export interface PluckedNote { start: number; dur: number; pitch: number; velocity: number }
+export interface PluckedNote {
+  start: number; dur: number; pitch: number; velocity: number;
+  /** The finger slides along the string without a new pluck: [seconds after the start, semitones from `pitch`], in order. */
+  glide?: [number, number][];
+  /** The loudness follows the hand: [seconds after the start, dB], in order, on top of the natural fall. */
+  swell?: [number, number][];
+}
 export interface PluckedOptions {
   table: keyof typeof STRING_TABLES;
   release?: number; // seconds for 60 dB once the hand stops the string
   brightness?: number; // dB per octave added above 400 Hz
   contact?: number; // dB added to the pick or finger noise
+  attack?: number; // seconds the string takes to speak: 0 for a hard pick (default), 0.003 to 0.01 for a finger or a recorded bass
   ring?: number; // 1 = as measured; 0.5 = falls twice as fast
   variation?: number; // 1 = two plucks differ as on a real instrument; 0 = always the same, without beating (used to fit the tables)
   highest?: number; // Hz: partials above are left out, to save time in a game (9500)
@@ -67,6 +74,13 @@ export function twoStageFall(fall200: number, fall800: number): { fast: number; 
   return { fast: Math.min(slow * 3, -14, Math.log(0.25 * 10 ** (e200 / 20)) / 0.2), slow, share }; // at 200 ms the fast part must be gone
 }
 
+/** Value at time t of a list of [time, value] points; flat before the first and after the last. */
+export function follow(points: [number, number][], t: number): number {
+  if (t <= points[0][0]) return points[0][1];
+  for (let i = 1; i < points.length; i++) if (t < points[i][0]) { const [a, u] = points[i - 1], [b, v] = points[i]; return mix(u, v, (t - a) / (b - a)); }
+  return points[points.length - 1][1];
+}
+
 /** Adds the notes to a new buffer of `seconds`. */
 export function playPlucked(notes: PluckedNote[], seconds: number, options: PluckedOptions, sampleRate = 44100): Float32Array {
   const out = new Float32Array(Math.floor(seconds * sampleRate)), table = STRING_TABLES[options.table];
@@ -82,7 +96,10 @@ function pluck(out: Float32Array, note: PluckedNote, table: StringTable, options
   if (from >= out.length || end <= from) return;
   const force = note.velocity / 100, loud = force ** 1.4 * 0.2, ring = options.ring ?? 1, variation = options.variation ?? 1, detune = 1 + 0.0009 * variation * random();
   const highest = Math.min(options.highest ?? 9500, 0.42 * sampleRate), length = end - from;
-  const count = Math.min(ANCHORS[ANCHORS.length - 1], 200);
+  const count = Math.min(ANCHORS[ANCHORS.length - 1], 200), blocks = Math.ceil(length / BLOCK), middle = (k: number): number => ((k + 0.5) * BLOCK) / sampleRate;
+  const attack = options.attack ?? 0;
+  const { glide, swell } = note, bends = glide?.length ? Float64Array.from({ length: blocks }, (_, k) => 2 ** (follow(glide, middle(k)) / 12)) : undefined;
+  const swells = swell?.length ? Float64Array.from({ length: blocks }, (_, k) => 10 ** (follow(swell, middle(k)) / 20)) : undefined;
   for (let n = 1; n <= count; n++) {
     const f = n * frequency * detune * Math.sqrt(1 + row.stiffness * n * n); if (f > highest) break;
     const octaves = Math.max(0, Math.log2(f / 400));
@@ -91,8 +108,9 @@ function pluck(out: Float32Array, note: PluckedNote, table: StringTable, options
     if (level < -62) continue; // too soft to be heard under the others
     const { fast, slow, share } = twoStageFall(atPartial(row.fall200, n) / ring, atPartial(row.fall800, n) / ring);
     const beatDepth = variation * Math.min(0.6, atPartial(row.beat, n) / 6), beatSpeed = TAU * (0.5 + 1.1 * (random() + 1) + 0.03 * n), beatPhase = Math.PI * random();
-    const w = (TAU * f) / sampleRate, cosine = Math.cos(w), sine = Math.sin(w), peak = loud * 10 ** (level / 20);
+    const w = (TAU * f) / sampleRate, peak = loud * 10 ** (level / 20);
     // sign of the partial where the string is picked and where the pickup listens
+    let cosine = Math.cos(w), sine = Math.sin(w), bend = 1;
     let re = Math.sin(n * 0.53) * Math.sin(n * 0.71) < 0 ? -1 : 1, im = 0;
     const damp = -6.91 / (release * (0.45 + 0.55 / (1 + octaves))); // the hand stops high partials first
     const rise = 0.0002 + 0.2 / f; // the string leaves the pick at once: every partial starts within a fraction of its period
@@ -100,10 +118,12 @@ function pluck(out: Float32Array, note: PluckedNote, table: StringTable, options
     for (let k = 0; k < length; k += BLOCK) {
       const stop = Math.min(length, k + BLOCK), t = stop / sampleRate, late = Math.max(0, stop - held) / sampleRate;
       let next = peak * ((1 - share) * Math.exp(fast * t) + share * Math.exp(slow * t)) * (1 + beatDepth * Math.cos(beatSpeed * t + beatPhase)) / (1 + beatDepth * Math.cos(beatPhase));
-      next *= 1 - Math.exp(-t / rise); if (late > 0) next *= Math.exp(damp * late);
+      next *= 1 - Math.exp(-t / rise); if (attack > 0 && t < attack) next *= 0.5 - 0.5 * Math.cos((Math.PI * t) / attack); if (late > 0) next *= Math.exp(damp * late);
+      if (swells) next *= swells[k / BLOCK];
+      if (bends && bends[k / BLOCK] !== bend) { bend = bends[k / BLOCK]; const turned = Math.min(w * bend, 3); cosine = Math.cos(turned); sine = Math.sin(turned); }
       const step = (next - gain) / BLOCK;
       for (let i = from + k, last = from + stop; i < last; i++) { gain += step; out[i] += gain * im; const r = re * cosine - im * sine; im = im * cosine + re * sine; re = r; }
-      gain = next; if (k > 2048 && next < 2e-5) break; // 80 dB under the note
+      gain = next; if (k > 2048 && next < 2e-5 && !swells) break; // 80 dB under the note
     }
   }
   contactClick(out, from, table.contact, loud * 0.5 * 10 ** ((options.contact ?? 0) / 20) * force ** 1.1, random, sampleRate);

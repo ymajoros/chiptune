@@ -179,6 +179,8 @@ is a list of modes, each with its own frequency, level and decay:
   (rock kit: 3 to 7 ms, 7 to 54 for the hats and cymbals).
   Live playback still uses `drums.ts`. `fingers: n` turns the clap (39) into finger snaps:
   one resonance near 2.1 kHz that loses 20 dB in about 5 ms, measured on 16 CC0 snaps.
+  `own` replaces single drums by measured tables of your own. A table may give a `rise` (seconds):
+  2 to 3 ms are enough when the first sample of a strike is a step.
 - `drums.ts` maps GM notes to instruments and levels, keeps finished strikes for
   reuse (three per drum and per range of velocity), and lets any hi-hat silence
   the open one.
@@ -208,6 +210,11 @@ of milliseconds after each note sounds like a small snare drum. `sustainedPartia
 same for a bowed section, trumpet, trombone and saxophone; every player has its own pitch,
 vibrato, entry and seat, in stereo. `stringTables.ts` and `sustainTables.ts` hold the numbers,
 fitted on CC0 recordings (Karoryfer Samples, Versilian VSCO 2 CE and VCSL); no sound is stored.
+
+A plucked note can carry a `glide` (the finger slides without a new pluck) and a `swell` (loudness
+that follows the hand), both as points in time. The `attack` option is the time the string takes to
+speak. Without it a loud, dark bass starts on a step that is heard as a click: 6 ms and `contact: -14`
+remove it and leave the note unchanged.
 
 Median error of a partial's level against real notes the fit never saw: bass 3.8 dB (7.8 for
 the picked bass of `strings.ts`), guitar 2.2 dB (6.1 for its clean electric). Cost on a busy
