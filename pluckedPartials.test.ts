@@ -76,3 +76,8 @@ test("a note slides to another pitch and follows the hand in loudness", () => {
   const fallen = (sound: Float32Array): number => levelOf(sound, Math.round(0.65 * RATE), 8192, high) - levelOf(sound, Math.round(0.3 * RATE), 8192, high);
   assert.ok(Math.abs(fallen(slid) - fallen(plain) + 12) < 3, `${fallen(slid)} ${fallen(plain)}`);
 });
+
+test("the pick is as soft as the note: a quiet swell quiets the tick too", () => {
+  const plain = playPlucked(note(45), 1.3, { table: "pickedBass" }), soft = playPlucked([{ ...note(45)[0], swell: [[0, -20]] }], 1.3, { table: "pickedBass" });
+  for (let i = 4410; i < 4850; i++) assert.ok(Math.abs(soft[i] * 10 - plain[i]) < 1e-3);
+});

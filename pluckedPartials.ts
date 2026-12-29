@@ -126,7 +126,7 @@ function pluck(out: Float32Array, note: PluckedNote, table: StringTable, options
       gain = next; if (k > 2048 && next < 2e-5 && !swells) break; // 80 dB under the note
     }
   }
-  contactClick(out, from, table.contact, loud * 0.5 * 10 ** ((options.contact ?? 0) / 20) * force ** 1.1, random, sampleRate);
+  contactClick(out, from, table.contact, loud * (swells?.[0] ?? 1) * 0.5 * 10 ** ((options.contact ?? 0) / 20) * force ** 1.1, random, sampleRate);
 }
 
 /**
