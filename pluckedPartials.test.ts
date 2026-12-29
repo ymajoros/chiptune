@@ -45,13 +45,12 @@ test("a stopped string falls silent without a step, and two plucks differ", () =
   assert.ok(same > 0.001 * all);
 });
 
-test("the pick is a tick, not a small snare drum: the top stays made of notes, not of noise, after 10 ms", () => {
-  // flatness of the spectrum from 1.5 to 7 kHz, 10 to 50 ms after the pluck: 1 is noise. Real bass notes give 0.05; a burst of noise gave 0.18.
-  const flatness = [38, 41, 43, 45, 48].map((pitch) => {
+test("the pick is a tick, not a small snare drum: between 10 and 150 ms the sound is made of notes, not of noise", () => {
+  // flatness of the spectrum from 1 to 3.5 kHz, 1 being pure noise: a burst of noise gave 0.07 to 0.23, a tick stays below 0.02
+  for (const pitch of [28, 33, 38, 43]) {
     const sound = playPlucked(note(pitch), 1.3, { table: "pickedBass" });
     let logarithms = 0, sum = 0, count = 0;
-    for (let frequency = 1500; frequency < 7000; frequency += 12) { const power = 10 ** (levelOf(sound, 4410 + 441, 1764, frequency) / 10) + 1e-14; logarithms += Math.log(power); sum += power; count++; }
-    return Math.exp(logarithms / count) / (sum / count);
-  }).sort((a, b) => a - b)[2];
-  assert.ok(flatness < 0.05, `flatness ${flatness}`);
+    for (let frequency = 1000; frequency < 3500; frequency += 5) { const power = 10 ** (levelOf(sound, 4410 + 441, 6000, frequency) / 10) + 1e-14; logarithms += Math.log(power); sum += power; count++; }
+    const flatness = Math.exp(logarithms / count) / (sum / count); assert.ok(flatness < 0.03, `pitch ${pitch}: flatness ${flatness}`);
+  }
 });

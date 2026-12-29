@@ -36,6 +36,7 @@ export interface PluckedOptions {
   contact?: number; // dB added to the pick or finger noise
   ring?: number; // 1 = as measured; 0.5 = falls twice as fast
   variation?: number; // 1 = two plucks differ as on a real instrument; 0 = always the same, without beating (used to fit the tables)
+  highest?: number; // Hz: partials above are left out, to save time in a game (9500)
   seed?: number;
 }
 
@@ -80,14 +81,14 @@ function pluck(out: Float32Array, note: PluckedNote, table: StringTable, options
   const held = Math.round(note.dur * sampleRate), release = options.release ?? 0.11, end = Math.min(out.length, from + held + Math.round(1.2 * release * sampleRate));
   if (from >= out.length || end <= from) return;
   const force = note.velocity / 100, loud = force ** 1.4 * 0.2, ring = options.ring ?? 1, variation = options.variation ?? 1, detune = 1 + 0.0009 * variation * random();
-  const highest = Math.min(9500, 0.42 * sampleRate), length = end - from;
+  const highest = Math.min(options.highest ?? 9500, 0.42 * sampleRate), length = end - from;
   const count = Math.min(ANCHORS[ANCHORS.length - 1], 200);
   for (let n = 1; n <= count; n++) {
     const f = n * frequency * detune * Math.sqrt(1 + row.stiffness * n * n); if (f > highest) break;
     const octaves = Math.max(0, Math.log2(f / 400));
     // a stronger pluck is brighter; two plucks are never quite the same up high
     const level = atPartial(row.level, n) + octaves * ((options.brightness ?? 0) + 5 * (force - 1)) + random() * variation * Math.min(2.5, 0.3 * n);
-    if (level < -75) continue;
+    if (level < -62) continue; // too soft to be heard under the others
     const { fast, slow, share } = twoStageFall(atPartial(row.fall200, n) / ring, atPartial(row.fall800, n) / ring);
     const beatDepth = variation * Math.min(0.6, atPartial(row.beat, n) / 6), beatSpeed = TAU * (0.5 + 1.1 * (random() + 1) + 0.03 * n), beatPhase = Math.PI * random();
     const w = (TAU * f) / sampleRate, cosine = Math.cos(w), sine = Math.sin(w), peak = loud * 10 ** (level / 20);
@@ -102,7 +103,7 @@ function pluck(out: Float32Array, note: PluckedNote, table: StringTable, options
       next *= 1 - Math.exp(-t / rise); if (late > 0) next *= Math.exp(damp * late);
       const step = (next - gain) / BLOCK;
       for (let i = from + k, last = from + stop; i < last; i++) { gain += step; out[i] += gain * im; const r = re * cosine - im * sine; im = im * cosine + re * sine; re = r; }
-      gain = next; if (k > 4096 && next < 2e-6) break;
+      gain = next; if (k > 2048 && next < 2e-5) break; // 80 dB under the note
     }
   }
   contactClick(out, from, table.contact, loud * 0.5 * 10 ** ((options.contact ?? 0) / 20) * force ** 1.1, random, sampleRate);
