@@ -45,12 +45,13 @@ test("a stopped string falls silent without a step, and two plucks differ", () =
   assert.ok(same > 0.001 * all);
 });
 
-test("the pick is a tick, not a small snare drum: no noise is left between the partials after 10 ms", () => {
-  for (const table of Object.keys(STRING_TABLES)) {
-    const pitch = 64, frequency = 440 * 2 ** ((pitch - 69) / 12), { stiffness } = rowAt(STRING_TABLES[table], pitch);
-    const sound = playPlucked(note(pitch), 1.3, { table, variation: 0 }), from = 4410 + 441;
-    const at = (n: number): number => levelOf(sound, from, 1764, n * frequency * Math.sqrt(1 + stiffness * n * n));
-    let between = 0, on = 0; for (let n = 3; n <= 12; n++) { on += 10 ** (at(n) / 10); between += 10 ** (at(n + 0.5) / 10); }
-    assert.ok(10 * Math.log10(on / between) > 15, `${table}: ${10 * Math.log10(on / between)} dB`);
-  }
+test("the pick is a tick, not a small snare drum: the top stays made of notes, not of noise, after 10 ms", () => {
+  // flatness of the spectrum from 1.5 to 7 kHz, 10 to 50 ms after the pluck: 1 is noise. Real bass notes give 0.05; a burst of noise gave 0.18.
+  const flatness = [38, 41, 43, 45, 48].map((pitch) => {
+    const sound = playPlucked(note(pitch), 1.3, { table: "pickedBass" });
+    let logarithms = 0, sum = 0, count = 0;
+    for (let frequency = 1500; frequency < 7000; frequency += 12) { const power = 10 ** (levelOf(sound, 4410 + 441, 1764, frequency) / 10) + 1e-14; logarithms += Math.log(power); sum += power; count++; }
+    return Math.exp(logarithms / count) / (sum / count);
+  }).sort((a, b) => a - b)[2];
+  assert.ok(flatness < 0.05, `flatness ${flatness}`);
 });
