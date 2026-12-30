@@ -87,3 +87,18 @@ test("one pluck can colour a single partial without touching the others", () => 
   const change = (from: number, partial: number): number => levelOf(coloured, from, 4096, partial * 110) - levelOf(plain, from, 4096, partial * 110);
   assert.ok(Math.abs(change(6000, 3)) < 1); assert.ok(Math.abs(change(28000, 3) - 12) < 1); assert.ok(Math.abs(change(28000, 2)) < 0.5);
 });
+
+test("the edge of a pick adds brief highs tuned to the string, the same at every pluck", () => {
+  const two = [note(52)[0], { ...note(52)[0], start: 1.1, dur: 0.9 }], options = { table: "cleanGuitar" as const, variation: 0, contact: -200 };
+  const plain = playPlucked(two, 2.2, options), picked = playPlucked(two, 2.2, { ...options, edge: -6 }), added = picked.map((v, i) => v - plain[i]);
+  const stiffness = rowAt(STRING_TABLES.cleanGuitar, 52).stiffness, f0 = 440 * 2 ** (-17 / 12), place = (n: number): number => n * f0 * Math.sqrt(1 + stiffness * n * n);
+  assert.ok(levelOf(added, 4410, 2048, place(16)) > levelOf(added, 4410, 2048, (place(16) + place(17)) / 2) + 12); // on a partial, not between two
+  assert.ok(levelOf(added, 4410, 2048, place(16)) > levelOf(added, 4410 + 4410, 2048, place(16)) + 8); // gone in a tenth of a second
+  assert.ok(levelOf(added, 4410, 2048, 5 * f0) < levelOf(added, 4410, 2048, place(16)) - 30); // the body of the note is untouched
+  for (let i = 0; i < 6000; i++) assert.ok(Math.abs(added[4410 + i] - added[48510 + i]) < 1e-5);
+});
+
+test("a note that carries its own colour does not tremble", () => {
+  const own = [{ ...note(52)[0], colour: [[[0, 0]]] as [number, number][][] }];
+  assert.deepEqual(playPlucked(own, 1.3, { table: "cleanGuitar" }), playPlucked(own, 1.3, { table: "cleanGuitar", variation: 0 }));
+});

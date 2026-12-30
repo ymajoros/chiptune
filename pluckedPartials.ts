@@ -47,7 +47,13 @@ export interface PluckedOptions {
   contact?: number; // dB added to the pick or finger noise; -10 by default, 0 for the full tick of the measured string
   attack?: number; // seconds the string takes to speak: 0.004 by default, 0 for a hard pick (its first sample is a step), up to 0.01 for a finger
   ring?: number; // 1 = as measured; 0.5 = falls twice as fast
-  variation?: number; // 1 = two plucks differ as on a real instrument; 0 = always the same, without beating (used to fit the tables)
+  /**
+   * dB of a hard pick's edge, against the note at 2.5 kHz: it wakes the high partials of the string itself, which die within
+   * a tenth of a second. Tuned to the note, so it is heard as a pick; a burst of noise there is heard as a small drum. Off by default.
+   */
+  edge?: number;
+  /** 1 = two plucks differ as on a real instrument; 0 = always the same, without beating. A note with its own `colour` already says how it differs: 0 by default for it. */
+  variation?: number;
   highest?: number; // Hz: partials above are left out, to save time in a game (9500)
   seed?: number;
 }
@@ -99,7 +105,7 @@ function pluck(out: Float32Array, note: PluckedNote, table: StringTable, options
   const row = rowAt(table, note.pitch), frequency = 440 * 2 ** ((note.pitch - 69) / 12), from = Math.round(note.start * sampleRate);
   const held = Math.round(note.dur * sampleRate), release = options.release ?? 0.11, end = Math.min(out.length, from + held + Math.round(1.2 * release * sampleRate));
   if (from >= out.length || end <= from) return;
-  const force = note.velocity / 100, loud = force ** 1.4 * 0.2, ring = options.ring ?? 1, variation = options.variation ?? 1, detune = 1 + 0.0009 * variation * random();
+  const force = note.velocity / 100, loud = force ** 1.4 * 0.2, ring = options.ring ?? 1, variation = options.variation ?? (note.colour ? 0 : 1), detune = 1 + 0.0009 * variation * random();
   const highest = Math.min(options.highest ?? 9500, 0.42 * sampleRate), length = end - from;
   const count = Math.min(ANCHORS[ANCHORS.length - 1], 200), blocks = Math.ceil(length / BLOCK), middle = (k: number): number => ((k + 0.5) * BLOCK) / sampleRate;
   const attack = options.attack ?? 0.004;
@@ -132,7 +138,24 @@ function pluck(out: Float32Array, note: PluckedNote, table: StringTable, options
       gain = next; if (k > 2048 && next < 2e-5 && !swells && !own?.length) break; // 80 dB under the note
     }
   }
+  if (options.edge !== undefined) pickEdge(out, from, end, frequency * detune, row.stiffness, highest, loud * (swells?.[0] ?? 1) * 10 ** (options.edge / 20), sampleRate);
   contactClick(out, from, table.contact, loud * (swells?.[0] ?? 1) * 0.5 * 10 ** ((options.contact ?? -10) / 20) * force ** 1.1, random, sampleRate);
+}
+
+/** The hard edge of a pick wakes the string's own partials above 2.2 kHz: 9 dB less per octave, and each falls faster than the one below. Nothing is random. */
+function pickEdge(out: Float32Array, from: number, end: number, frequency: number, stiffness: number, highest: number, loud: number, sampleRate: number): void {
+  const length = Math.min(end - from, Math.round(0.2 * sampleRate)), rise = 22, fade = 600;
+  for (let n = Math.ceil(2200 / frequency); ; n++) {
+    const f = n * frequency * Math.sqrt(1 + stiffness * n * n); if (f > highest) break;
+    const octaves = Math.log2(f / 2500), w = (TAU * f) / sampleRate, cosine = Math.cos(w), sine = Math.sin(w);
+    const fall = Math.exp(-(100 + 60 * Math.max(0, octaves)) / 8.686 / sampleRate);
+    let gain = loud * 10 ** ((-9 * octaves) / 20) * Math.sqrt(frequency / 1000), re = 1, im = 0;
+    // each partial starts within a millisecond, at a fixed place: together on the same sample they would click
+    for (let i = Math.round(0.001 * sampleRate * ((n * 0.618034) % 1)), k = 0; i < length; i++, k++) {
+      out[from + i] += gain * im * Math.min(1, k / rise) * Math.min(1, (length - i) / fade);
+      const r = re * cosine - im * sine; im = im * cosine + re * sine; re = r; gain *= fall;
+    }
+  }
 }
 
 /**
